@@ -156,12 +156,35 @@ describe('DemoApi — desafio de ingresso', () => {
     expect((await api.ingressosDoPerfil(uid))[0].estado).toBe('garantido')
   })
 
-  it('o ranking do Espaço Livre dá 1 ponto ao check-in das 18:30 de 05/12', async () => {
+  it('o ranking do Espaço Livre dá 2 pontos (noite em dobro) ao check-in das 18:30 de 05/12', async () => {
     const { api, banco, uid, livre } = await montar()
     checkin(banco, uid, '2026-12-05T18:30:00')
+    // Segunda foto na mesma noite não soma mais nada
+    banco.db.checkins.push({ ...banco.db.checkins[banco.db.checkins.length - 1], id: 'c-2' })
+    // Uma segunda-feira comum vale 1
+    checkin(banco, uid, '2026-12-14T19:00:00')
     const desafio = (await api.getChallenge(livre))!
     const ranking = await api.getRanking(desafio)
-    expect(ranking.find((r) => r.user_id === uid)?.pontos).toBe(1)
+    expect(ranking.find((r) => r.user_id === uid)?.pontos).toBe(3)
+    // As chaves da trilha seguem contando noites reais
+    expect((await api.pontosNoDesafioDe(desafio, uid)).presenca).toBe(2)
+  })
+
+  it('Parcerias: dupla na noite da festa conta como 2 noites juntos', async () => {
+    const { api, banco, uid, livre } = await montar()
+    checkin(banco, uid, '2026-12-05T20:00:00')
+    checkin(banco, uid, '2026-12-14T19:00:00')
+    const db = banco.db as unknown as { duplas?: Array<Record<string, unknown>> }
+    db.duplas = [
+      ...(db.duplas ?? []),
+      { id: 'd1', de_user: uid, para_user: 'par', data: '2026-12-05', confirmada: true },
+      { id: 'd2', de_user: uid, para_user: 'par', data: '2026-12-14', confirmada: true },
+    ]
+    const desafio = (await api.getChallenge(livre))!
+    const ranking = await api.getRanking(desafio, 'duplas')
+    // 2 + 1 = 3 noites juntos: carta "Parceria", vale 2
+    expect(ranking.find((r) => r.user_id === uid)?.pontos).toBe(2)
+    expect((await api.pontosNoDesafioDe(desafio, uid)).parcerias).toBe(1)
   })
 
   it('ingressosDoPerfil traz a data da festa', async () => {

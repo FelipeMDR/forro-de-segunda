@@ -306,6 +306,29 @@ export function pontosNoDesafio(
 }
 
 /**
+ * Noites que valem em dobro no ranking do desafio: as noites extras
+ * (Forró na Rep). Prêmio para quem foi à festa — decisão de 2026-12-08.
+ * Só o ranking dobra: chaves da trilha, Forródex e marcos de presença
+ * seguem contando noites reais.
+ */
+export function datasEmDobro(c: Pick<Challenge, 'noites_extras'>): Set<string> {
+  return new Set((c.noites_extras ?? []).map((n) => n.data))
+}
+
+/**
+ * Pontos de Presença no ranking: 1 por noite que valeu, 2 pela noite em
+ * dobro. Duas fotos na mesma noite continuam sendo uma noite.
+ */
+export function pontosDePresenca(
+  noites: ReadonlySet<string>,
+  emDobro: ReadonlySet<string>,
+): number {
+  let pontos = 0
+  for (const n of noites) pontos += emDobro.has(n) ? 2 : 1
+  return pontos
+}
+
+/**
  * Cancelamentos que realmente afetam um desafio: dentro do período dele
  * e num dia da semana em que ele teria janela. Um cancelamento de terça
  * não interessa a um desafio que só vale na segunda, e mostrá-lo na tela

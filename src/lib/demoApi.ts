@@ -6,10 +6,12 @@ import { MAX_DESTAQUES } from './destaques'
 import { aplicarNoitesExtras, textosPadraoIngresso } from './ingresso'
 import {
   addDays,
+  datasEmDobro,
   diaDaNoite,
   diasSuspensos,
   janelasNoDesafio,
   mapaAberturas,
+  pontosDePresenca,
   proximaOcorrencia,
   toISODate,
 } from './dates'
@@ -1509,7 +1511,8 @@ export class DemoApi implements ForroApi {
         const p = this.db.profiles.find((x) => x.id === uid)
         // As noites que valeram para esta pessoa neste desafio — base
         // das duas modalidades (espelha `janelasValidasPorMembro`).
-        const { presenca, parcerias } = this.pontosDe(challenge, uid)
+        // A noite extra vale em dobro só no ranking (ver `datasEmDobro`)
+        const { presenca, parcerias } = this.pontosDe(challenge, uid, datasEmDobro(challenge))
         const pontos = modalidade === 'duplas' ? parcerias : presenca
         return {
           user_id: uid,
@@ -1523,7 +1526,11 @@ export class DemoApi implements ForroApi {
   }
 
   /** Presença e Parcerias de alguém num desafio: a base do ranking. */
-  private pontosDe(challenge: Challenge, uid: string): { presenca: number; parcerias: number } {
+  private pontosDe(
+    challenge: Challenge,
+    uid: string,
+    emDobro: ReadonlySet<string> = new Set(),
+  ): { presenca: number; parcerias: number } {
     // As noites que valeram para esta pessoa neste desafio — base
     // das duas modalidades (espelha `janelasValidasPorMembro`).
     const janelas = this.noitesValidas(challenge, uid)
@@ -1539,8 +1546,9 @@ export class DemoApi implements ForroApi {
             d.data <= challenge.data_fim,
         ),
         new Map([[uid, janelas]]),
+        emDobro,
       ).get(uid) ?? 0
-    return { presenca: janelas.size, parcerias }
+    return { presenca: pontosDePresenca(janelas, emDobro), parcerias }
   }
 
   async pontosNoDesafioDe(challenge: Challenge, userId: string) {

@@ -1,10 +1,12 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { EmailNaoConfirmado, type ForroApi } from './api'
 import {
+  datasEmDobro,
   diasSuspensos,
   janelasNoDesafio,
   limitesDaNoite,
   mapaAberturas,
+  pontosDePresenca,
 } from './dates'
 import { cacaParaCongelar } from './caca'
 import { MAX_DESTAQUES } from './destaques'
@@ -1696,11 +1698,16 @@ export class SupabaseApi implements ForroApi {
 
     const ids = membros.map((m) => m.user_id)
     const janelasPor = await this.janelasValidasPorMembro(challenge, ids)
+    // A noite extra (Forró na Rep) vale em dobro no ranking — e só aqui:
+    // `pontosNoDesafioDe` (chaves da trilha) conta as noites reais
+    const emDobro = datasEmDobro(challenge)
 
     const pontos =
       modalidade === 'duplas'
-        ? await this.pontosDeParcerias(challenge, ids, janelasPor)
-        : new Map([...janelasPor].map(([uid, js]) => [uid, js.size]))
+        ? await this.pontosDeParcerias(challenge, ids, janelasPor, emDobro)
+        : new Map(
+            [...janelasPor].map(([uid, js]) => [uid, pontosDePresenca(js, emDobro)]),
+          )
 
     return membros
       .map((m) => ({
@@ -1824,6 +1831,7 @@ export class SupabaseApi implements ForroApi {
     challenge: Challenge,
     ids: string[],
     janelasPor: Map<string, Set<string>>,
+    emDobro: ReadonlySet<string> = new Set(),
   ): Promise<Map<string, number>> {
     // A dupla confirmada tem as duas linhas opostas, então olhar por
     // `de_user` já cobre a todos sem contar ninguém duas vezes.
@@ -1854,7 +1862,7 @@ export class SupabaseApi implements ForroApi {
       )
     }
 
-    return pontosDeParcerias(rows, janelasPor)
+    return pontosDeParcerias(rows, janelasPor, emDobro)
   }
 
   // ---- Agenda ----

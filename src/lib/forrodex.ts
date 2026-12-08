@@ -250,10 +250,15 @@ export function pontosDaCarta(noites: number): number {
  * (`de_user`); só contam noites que valeram para a pessoa no desafio
  * (`noitesValidas`) — senão daria para somar marcando dupla numa foto
  * tirada em casa.
+ *
+ * `emDobro`: noites que contam como duas noites juntos (a noite extra
+ * do Forró na Rep, ver `datasEmDobro`). Só o ranking passa; a Forródex
+ * mostra as noites reais.
  */
 export function pontosDeParcerias(
   rows: { de_user: string; para_user: string; data: string }[],
   noitesValidas: Map<string, Set<string>>,
+  emDobro: ReadonlySet<string> = new Set(),
 ): Map<string, number> {
   // de_user → para_user → noites juntos
   const noitesPor = new Map<string, Map<string, Set<string>>>()
@@ -271,7 +276,11 @@ export function pontosDeParcerias(
   return new Map(
     [...noitesPor].map(([uid, porParceiro]) => [
       uid,
-      [...porParceiro.values()].reduce((soma, dias) => soma + pontosDaCarta(dias.size), 0),
+      [...porParceiro.values()].reduce((soma, dias) => {
+        let noites = 0
+        for (const d of dias) noites += emDobro.has(d) ? 2 : 1
+        return soma + pontosDaCarta(noites)
+      }, 0),
     ]),
   )
 }
