@@ -1,3 +1,4 @@
+import { novoId } from './uuid'
 import { decidirPassada, LIMITE_BUSCA } from '../../supabase/functions/_shared/djPuro'
 import { mensagemForrodexOcupada, pontosDeParcerias } from './forrodex'
 import type { ForroApi } from './api'
@@ -261,7 +262,7 @@ const DB_KEY = 'fds-demo-db-v10'
 const SESSION_KEY = 'fds-demo-uid'
 
 function uuid(): string {
-  return crypto.randomUUID()
+  return novoId()
 }
 
 function svgPhoto(h1: number, h2: number, emoji: string, texto: string): string {
