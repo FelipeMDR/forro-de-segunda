@@ -12,15 +12,18 @@ import { diasSuspensos, mapaAberturas } from '../lib/dates'
 import { nivelDupla } from '../lib/forrodex'
 import { carregarPerfilStats } from '../lib/perfilStats'
 import {
+  desafioDoSemestre,
   inicioDoSemestreEncerrado,
   montarRetrospectiva,
+  naNoiteDoDesafio,
+  periodoDoDesafio,
   musicaMaisTocada,
   referenciaDoPeriodo,
   rotuloDoSemestre,
   type MusicaDoSemestre,
   type Retrospectiva,
 } from '../lib/retrospectiva'
-import { codigoDoSemestre, desenharStory } from '../lib/storyRetrospectiva'
+import { codigoDoSemestre, desenharStory, nomeDoRank } from '../lib/storyRetrospectiva'
 import { REACTION_TYPES, type Badge, type ParceiroDanca } from '../lib/types'
 
 /** Quanto tempo cada slide fica na tela antes de passar sozinho. */
@@ -55,21 +58,38 @@ export function RetrospectivaPage() {
     let cancelado = false
     void (async () => {
       try {
-        // A retrospectiva só aparece com o semestre encerrado: o período
-        // vai do penúltimo "Encerrar semestre" até o último. Sem
-        // penúltimo, cai para quando a conta foi criada — melhor que
-        // chutar pelo calendário civil.
-        const encerramentos = await api
-          .encerramentosDeSemestre()
-          .catch(() => [] as string[])
-        const desde = inicioDoSemestreEncerrado(encerramentos, profile.criado_em)
-        const [checkins, ps, desafios, feriados, aberturas, tocadas, stats] = await Promise.all([
-          api.checkinsComReacoes(userId, desde),
-          // Até o encerramento: a dupla de depois já é do semestre novo
-          api
-            .parceirosDe(userId, desde, encerramentos.at(-1))
-            .catch(() => [] as ParceiroDanca[]),
+        const [desafios, encerramentos] = await Promise.all([
           api.listChallenges().catch(() => []),
+          api.encerramentosDeSemestre().catch(() => [] as string[]),
+        ])
+        // O período é o do desafio do semestre (o da Forródex): tudo —
+        // presenças, duplas, fotos, músicas — conta só das noites dele.
+        const principal = desafioDoSemestre(desafios)
+        let desde: string
+        let ref: Date
+        if (principal) {
+          const p = periodoDoDesafio(principal)
+          desde = p.desde
+          ref = p.referencia
+        } else {
+          // Sem desafio do semestre: do penúltimo "Encerrar semestre" até
+          // o último, como antes. Sem penúltimo, desde a criação da conta.
+          desde = inicioDoSemestreEncerrado(encerramentos, profile.criado_em)
+          const fim = encerramentos.at(-1)
+          ref = fim ? referenciaDoPeriodo(encerramentos.at(-2) ?? null, fim) : new Date(desde)
+        }
+        const dentro = (instante: string) =>
+          principal ? naNoiteDoDesafio(instante, principal) : true
+        const [todosCheckins, ps, feriados, aberturas, todasTocadas, stats] = await Promise.all([
+          api.checkinsComReacoes(userId, desde),
+          // No desafio: a mesma conta do rank de Parcerias (dupla
+          // confirmada numa noite em que a pessoa marcou presença).
+          // Sem ele: até o encerramento, a dupla de depois já é do
+          // semestre novo.
+          (principal
+            ? api.parceirosNoDesafio(principal.id, userId)
+            : api.parceirosDe(userId, desde, encerramentos.at(-1))
+          ).catch(() => [] as ParceiroDanca[]),
           api.listFeriados().catch(() => []),
           api.listAberturas().catch(() => []),
           // Sem a migração 029 a tabela não existe — o slide some
@@ -77,17 +97,13 @@ export function RetrospectivaPage() {
           carregarPerfilStats(api, userId, profile.turmas, profile.cargos).catch(() => null),
         ])
         if (cancelado) return
-        // O nome do semestre sai do mesmo período do emblema da caça
-        // (`referenciaDoPeriodo`): sem penúltimo encerramento, `desde` é
-        // a criação da conta, que pode ser de outro semestre; aí o nome
-        // vem do último encerramento. Os dados seguem recortados em `desde`.
-        const fim = encerramentos.at(-1)
-        const ref = fim
-          ? referenciaDoPeriodo(encerramentos.at(-2) ?? null, fim)
-          : new Date(desde)
+        // As consultas só cortam o começo; o fim do desafio corta aqui
+        const checkins = todosCheckins.filter((c) => dentro(c.criado_em))
+        const tocadas = todasTocadas.filter((t) => dentro(t.tocou_em))
         const periodo = { desde: new Date(desde), rotulo: rotuloDoSemestre(ref) }
         const retro = montarRetrospectiva(checkins, ps, periodo, {
-          desafios,
+          // Presença só conta a janela do próprio desafio do semestre
+          desafios: principal ? [principal] : desafios,
           suspensos: diasSuspensos(feriados),
           aberturas: mapaAberturas(aberturas),
         })
@@ -688,13 +704,15 @@ function PreviaStory({
           </span>
         </div>
       </div>
-      <div className="absolute inset-x-3.5 top-[380px] grid h-[104px] grid-cols-[1.25fr_1fr] gap-2 rounded-2xl bg-preto px-3.5 py-3 text-branco">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-[9px] font-extrabold tracking-[.08em] text-brasa-300">TOP DUPLAS</span>
-          {top.length === 0 && <span className="text-[11px] font-bold">—</span>}
+      <div className="absolute inset-x-3.5 top-[380px] grid h-[104px] grid-cols-[1.25fr_1fr] gap-2 rounded-2xl bg-preto px-3.5 pb-1 pt-3 text-branco">
+        {/* Mesmo passo da imagem: 15px por linha, para as cinco caberem
+            na faixa (com o espaçamento padrão a 5ª vazava da caixa) */}
+        <div className="flex min-w-0 flex-col">
+          <span className="text-[9px] font-extrabold leading-[12px] tracking-[.08em] text-brasa-300">TOP DUPLAS</span>
+          {top.length === 0 && <span className="text-[11px] font-bold leading-[15px]">—</span>}
           {top.slice(0, 5).map((n, i) => (
-            <span key={n + i} className="truncate text-[11px] font-bold">
-              {i + 1} {n}
+            <span key={n + i} className="truncate text-[11px] font-bold leading-[15px]">
+              {i + 1} {nomeDoRank(n)}
             </span>
           ))}
         </div>

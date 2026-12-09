@@ -133,7 +133,8 @@ export async function desenharStory(d: DadosStory): Promise<Blob> {
   x.fillStyle = '#F5F4F2'
   x.font = f(700, 11)
   d.topDuplas.slice(0, 5).forEach((nome, i) => {
-    x.fillText(`${i + 1} ${nome}`, 28 * K, (414 + i * 15) * K, 130 * K)
+    const linha = caberNaLargura(`${i + 1} ${nomeDoRank(nome)}`, 130 * K, (t) => x.measureText(t).width)
+    x.fillText(linha, 28 * K, (414 + i * 15) * K)
   })
   if (d.topDuplas.length === 0) x.fillText('—', 28 * K, 414 * K)
   x.font = f(800, 22)
@@ -148,6 +149,30 @@ export async function desenharStory(d: DadosStory): Promise<Blob> {
   const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'))
   if (!blob) throw new Error('Não foi possível gerar a imagem')
   return blob
+}
+
+/**
+ * Nome da pessoa nas top duplas: primeiro e último. A coluna tem pouco
+ * mais de 120px no cartão — nome completo não cabe e saía cortado.
+ */
+export function nomeDoRank(nome: string): string {
+  const partes = nome.trim().split(/\s+/)
+  return partes.length <= 2 ? partes.join(' ') : `${partes[0]} ${partes.at(-1)}`
+}
+
+/**
+ * Encurta com reticências até caber em `larguraMax`. No canvas, o
+ * `maxWidth` do `fillText` espremia as letras em vez de cortar.
+ */
+export function caberNaLargura(
+  texto: string,
+  larguraMax: number,
+  medir: (t: string) => number,
+): string {
+  if (medir(texto) <= larguraMax) return texto
+  let t = texto
+  while (t.length > 1 && medir(`${t}…`) > larguraMax) t = t.slice(0, -1)
+  return `${t.trimEnd()}…`
 }
 
 /** "2026.1" a partir de quando o semestre começou. */
