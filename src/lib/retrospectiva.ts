@@ -1,6 +1,6 @@
-import { computeStreak, diasDistintos } from './dates'
+import { computeStreak, diaDaNoite, diasDistintos, limitesDaNoite } from './dates'
 import { datasDePresenca, type RegrasPresenca } from './presenca'
-import type { CheckinComReacoes, ParceiroDanca } from './types'
+import type { Challenge, CheckinComReacoes, ParceiroDanca } from './types'
 
 /**
  * Retrospectiva do semestre: os números da pessoa para fechar o ciclo
@@ -76,6 +76,46 @@ export function inicioDoSemestreEncerrado(
   criadoEm: string | null | undefined,
 ): string {
   return encerramentos.at(-2) ?? criadoEm ?? new Date(0).toISOString()
+}
+
+/**
+ * O desafio que É o semestre: o que está com a Forródex ligada (só um
+ * por vez). Todo semestre a organização abre um — "Espaço Livre
+ * 2026.2" — com o começo e o fim de verdade das aulas, e a
+ * retrospectiva conta só o que aconteceu dentro dele. Contar entre
+ * encerramentos deixava a conta à mercê de quando alguém clicou o
+ * botão: um encerramento atrasado ou adiantado comia noites.
+ */
+export function desafioDoSemestre(desafios: Challenge[]): Challenge | null {
+  return desafios.find((c) => c.forrodex) ?? null
+}
+
+/**
+ * O instante pertence a uma noite do desafio? Pela noite, e não pelo
+ * dia civil: a madrugada da última noite ainda é a última noite.
+ */
+export function naNoiteDoDesafio(
+  instanteISO: string,
+  desafio: Pick<Challenge, 'data_inicio' | 'data_fim'>,
+): boolean {
+  const noite = diaDaNoite(new Date(instanteISO))
+  return noite >= desafio.data_inicio && noite <= desafio.data_fim
+}
+
+/** Período da retrospectiva a partir do desafio do semestre. */
+export function periodoDoDesafio(desafio: Pick<Challenge, 'data_inicio'>): {
+  /** Começo da primeira noite (ISO) — o corte das consultas. */
+  desde: string
+  rotulo: string
+  /** Data que nomeia o semestre (rótulo e código do story). */
+  referencia: Date
+} {
+  const referencia = new Date(`${desafio.data_inicio}T12:00:00`)
+  return {
+    desde: limitesDaNoite(desafio.data_inicio).de.toISOString(),
+    rotulo: rotuloDoSemestre(referencia),
+    referencia,
+  }
 }
 
 export function montarRetrospectiva(
