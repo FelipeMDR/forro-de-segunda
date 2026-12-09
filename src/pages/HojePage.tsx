@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { AceiteTermos } from '../components/AceiteTermos'
 import { CartaoDivulgacao } from '../components/CartaoDivulgacao'
 import { CartaoTrilha } from '../components/CartaoTrilha'
+import { DestaqueRetrospectiva } from '../components/DestaqueRetrospectiva'
 import { Avatar } from '../components/Avatar'
 import { Equalizador, Icone } from '../components/Icone'
 import { InstallPrompt } from '../components/InstallPrompt'
@@ -174,6 +175,10 @@ export function HojePage() {
         <InstallPrompt />
         <AceiteTermos />
         <PedirNome />
+
+        {/* Em cima de tudo: só aparece com o semestre encerrado, quando
+            já não há aula disputando o lugar com o check-in */}
+        <DestaqueRetrospectiva />
 
         <CartaoCheckin />
 
