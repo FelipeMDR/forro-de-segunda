@@ -1,3 +1,4 @@
+import { novoId } from './uuid'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { EmailNaoConfirmado, type ForroApi } from './api'
 import {
@@ -1062,7 +1063,7 @@ export class SupabaseApi implements ForroApi {
     coords?: Coordenada | null,
   ) {
     const uid = await this.requireUid()
-    const path = `${uid}/${crypto.randomUUID()}.${extensionFor(foto)}`
+    const path = `${uid}/${novoId()}.${extensionFor(foto)}`
     ok(
       await this.sb.storage.from('fotos').upload(path, foto, {
         contentType: foto.type,
