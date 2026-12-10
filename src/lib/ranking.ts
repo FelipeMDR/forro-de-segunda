@@ -1,4 +1,4 @@
-import type { RankingEntry } from './types'
+import type { Challenge, Papel, RankingEntry } from './types'
 
 /**
  * Colocação no padrão de competição: quem empata divide a mesma
@@ -52,4 +52,16 @@ export function ateAPosicao(ranking: RankingEntry[], n: number): RankingEntry[] 
   return colocacoes(ranking)
     .filter((c) => c.posicao <= n)
     .map((c) => c.entrada)
+}
+
+/**
+ * O ranking deste desafio está escondido para quem olha? Só a
+ * organização enxerga um ranking oculto (ver `Challenge.ranking_oculto`);
+ * "Ver como aluno" já chega aqui como aluno.
+ */
+export function rankingEscondido(
+  c: Pick<Challenge, 'ranking_oculto'>,
+  papel: Papel | null,
+): boolean {
+  return c.ranking_oculto && papel !== 'organizador'
 }

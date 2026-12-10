@@ -280,6 +280,12 @@ export interface ForroApi {
    * a organização desliga lá primeiro.
    */
   definirForrodex(challengeId: string, ligado: boolean): Promise<void>
+  /**
+   * Esconde (ou revela) o ranking do desafio para os alunos, até a
+   * cerimônia de premiação. Só a organização. `encerrarSemestre` revela
+   * todos.
+   */
+  definirRankingOculto(challengeId: string, oculto: boolean): Promise<void>
   /** Qual outro desafio já está com a Forródex. null = nenhum. */
   desafioComForrodex(excetoId?: string): Promise<{ id: string; titulo: string } | null>
   /**

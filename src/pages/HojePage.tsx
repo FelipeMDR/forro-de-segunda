@@ -18,7 +18,7 @@ import {
   proximasOcorrenciasAgenda,
   type OcorrenciaAgenda,
 } from '../lib/dates'
-import { colocacoes } from '../lib/ranking'
+import { colocacoes, rankingEscondido } from '../lib/ranking'
 import { usePodeSerDJ } from '../lib/usePodeSerDJ'
 import { defModalidade } from '../lib/types'
 import type {
@@ -36,7 +36,7 @@ import { useLembrado } from '../lib/memoriaTelas'
  * compromisso.
  */
 export function HojePage() {
-  const { api, userId, profile } = useAuth()
+  const { api, userId, profile, papel } = useAuth()
   const navigate = useNavigate()
   const noite = useNoite()
   const podeSerDJ = usePodeSerDJ()
@@ -120,14 +120,16 @@ export function HojePage() {
       .getRanking(meuDesafio, meuDesafio.modalidades[0])
       .then((r) => {
         const eu = colocacoes(r).find((c) => c.entrada.user_id === userId)
-        // pos null = ainda fora do ranking (o card mostra o troféu)
-        if (vivo) setPosicao({ desafio: meuDesafio, pos: eu?.posicao ?? null })
+        // pos null = ainda fora do ranking (o card mostra o troféu). Ranking
+        // oculto até a cerimônia também: a posição entregaria o resultado
+        const pos = rankingEscondido(meuDesafio, papel) ? null : (eu?.posicao ?? null)
+        if (vivo) setPosicao({ desafio: meuDesafio, pos })
       })
       .catch(() => {})
     return () => {
       vivo = false
     }
-  }, [api, meuDesafio, userId, noite.situacao, noite.desafiosCarregados])
+  }, [api, meuDesafio, userId, papel, noite.situacao, noite.desafiosCarregados])
 
   // Próximo compromisso nas minhas turmas (as que estudo e as que ensino)
   const proximo = useMemo<OcorrenciaAgenda | null>(() => {
