@@ -1430,6 +1430,8 @@ export class SupabaseApi implements ForroApi {
       modalidades: modalidadesValidas(c.modalidades),
       // Sem a migração 035 a coluna não existe: Forródex do semestre
       forrodex: c.forrodex === true,
+      // Sem a migração 048 a coluna não existe: ranking à mostra
+      ranking_oculto: c.ranking_oculto === true,
       // Sem a migração 043 as colunas não existem: não é desafio de ingresso
       ingresso: this.ingressoDaLinha(c),
       // Derivada de `ingresso` em `listChallenges` (aplicarNoitesExtras)
@@ -1614,6 +1616,15 @@ export class SupabaseApi implements ForroApi {
       await this.sb
         .from('challenges')
         .update({ forrodex: ligado })
+        .eq('id', challengeId),
+    )
+  }
+
+  async definirRankingOculto(challengeId: string, oculto: boolean) {
+    ok(
+      await this.sb
+        .from('challenges')
+        .update({ ranking_oculto: oculto })
         .eq('id', challengeId),
     )
   }
@@ -3022,6 +3033,17 @@ export class SupabaseApi implements ForroApi {
     for (const lote of emLotes(comEnsino.map((p) => p.id), 100)) {
       ok(await this.sb.from('turma_professores').delete().in('user_id', lote))
     }
+    // Ranking escondido para a cerimônia volta a aparecer: se ninguém
+    // lembrou de revelar, o semestre acabou e não há mais suspense a
+    // guardar. Sem a migração 048 a coluna não existe e segue sem isso.
+    const { error: erroRanking } = await this.sb
+      .from('challenges')
+      .update({ ranking_oculto: false })
+      .eq('ranking_oculto', true)
+    if (erroRanking && !/ranking_oculto/.test(erroRanking.message)) {
+      throw new Error(traduz(erroRanking.message))
+    }
+
     // Fica registrado mesmo se ninguém tinha turma (comTurma vazio):
     // é o carimbo de quando o semestre virou, não uma contagem.
     const uid = await this.getSessionUserId()

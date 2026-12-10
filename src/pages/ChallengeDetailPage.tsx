@@ -26,7 +26,7 @@ import {
 } from '../lib/dates'
 import { diaCurto, faixasDeHorario, periodoCurto } from '../lib/horarios'
 import { badgeDeIngresso, rotuloFesta } from '../lib/ingresso'
-import { colocacoes } from '../lib/ranking'
+import { colocacoes, rankingEscondido } from '../lib/ranking'
 import {
   defModalidade,
   rotuloPontos,
@@ -236,6 +236,8 @@ export function ChallengeDetailPage() {
   const lider = classificacao[0]?.entrada
   const minhaColocacao = classificacao.find((c) => c.entrada.user_id === userId)
   const minhaEntrada = minhaColocacao?.entrada
+  // Suspense até a cerimônia: aluno não vê posição de ninguém
+  const escondido = rankingEscondido(desafio, papel)
 
   const entrarOuSair = async () => {
     setOcupado(true)
@@ -248,6 +250,20 @@ export function ChallengeDetailPage() {
         toast('Bora dançar! Você entrou no desafio.')
       }
       setConfirmandoSaida(false)
+      await carregar()
+    } catch (e) {
+      toast((e as Error).message, 'erro')
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  const alternarRankingOculto = async () => {
+    setOcupado(true)
+    try {
+      const oculto = !desafio.ranking_oculto
+      await api.definirRankingOculto(desafio.id, oculto)
+      toast(oculto ? 'Ranking escondido dos alunos' : 'Ranking revelado para todo mundo')
       await carregar()
     } catch (e) {
       toast((e as Error).message, 'erro')
@@ -288,6 +304,8 @@ export function ChallengeDetailPage() {
   const minhaSituacao = (() => {
     if (!desafio.sou_membro || !minhaEntrada) return null
     const pts = rotuloPontos(modalidadeAtual, minhaEntrada.pontos)
+    // Com o ranking oculto, até "está na frente" entregaria o resultado
+    if (escondido) return `Você tem ${pts}`
     if (lider && lider.pontos > minhaEntrada.pontos) {
       return `Você tem ${pts} · faltam ${lider.pontos - minhaEntrada.pontos} para alcançar ${lider.nome.split(' ')[0]}`
     }
@@ -479,7 +497,23 @@ export function ChallengeDetailPage() {
           {minhaSituacao ?? def.regra}
         </span>
 
-        {ranking.length === 0 ? (
+        {papel === 'organizador' && desafio.ranking_oculto && (
+          <p className="rounded-2xl border border-linha bg-sf2 px-4 py-2.5 text-[13px] leading-snug text-ink2">
+            🤫 Escondido para os alunos. Revele em “Mostrar ranking”, lá embaixo.
+          </p>
+        )}
+
+        {escondido ? (
+          <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-linha bg-sf px-4 py-7 text-center">
+            <span className="text-[34px] leading-none" aria-hidden>
+              🤫
+            </span>
+            <p className="text-[17px] font-extrabold">Ranking em segredo</p>
+            <p className="text-[14px] leading-snug text-ink3">
+              O resultado sai na cerimônia de premiação.
+            </p>
+          </div>
+        ) : ranking.length === 0 ? (
           <p className="rounded-2xl border border-linha bg-sf px-4 py-6 text-center text-[15px] text-ink3">
             Ninguém pontuou ainda. Seja a primeira pessoa!
           </p>
@@ -548,6 +582,19 @@ export function ChallengeDetailPage() {
                 Excluir
               </BotaoSuave>
             </div>
+            {/* Clube de ingresso não tem ranking para esconder */}
+            {!cfg && (
+              <>
+                <BotaoSuave disabled={ocupado} onClick={() => void alternarRankingOculto()}>
+                  {desafio.ranking_oculto ? 'Mostrar ranking' : 'Esconder ranking'}
+                </BotaoSuave>
+                <span className="px-1 text-[13px] leading-snug text-ink3">
+                  {desafio.ranking_oculto
+                    ? 'Os alunos veem só os próprios pontos. Volta sozinho ao encerrar o semestre.'
+                    : 'Para a cerimônia: os alunos param de ver as posições até você revelar.'}
+                </span>
+              </>
+            )}
           </section>
         )}
 

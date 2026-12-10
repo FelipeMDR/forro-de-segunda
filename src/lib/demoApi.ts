@@ -129,6 +129,8 @@ interface ChallengeRow {
   modalidades?: Modalidade[]
   /** Opcional: banco demo anterior à Forródex presa a desafio. */
   forrodex?: boolean
+  /** Ranking oculto (mig. 048). Opcional: banco demo anterior. */
+  ranking_oculto?: boolean
   /** Desafio de ingresso (mig. 043). Opcional: banco demo anterior. */
   ingresso?: IngressoConfig | null
   criado_por: string | null
@@ -1216,6 +1218,7 @@ export class DemoApi implements ForroApi {
       // que é como o desafio funcionava.
       modalidades: c.modalidades?.length ? c.modalidades : ['checkin'],
       forrodex: c.forrodex === true,
+      ranking_oculto: c.ranking_oculto === true,
       ingresso: c.ingresso ?? null,
       // Derivada de `ingresso` em `desafiosComNoites`
       noites_extras: [],
@@ -1311,6 +1314,13 @@ export class DemoApi implements ForroApi {
     const c = this.db.challenges.find((x) => x.id === challengeId)
     if (!c) throw new Error('Desafio não encontrado')
     c.forrodex = ligado
+    this.persist()
+  }
+
+  async definirRankingOculto(challengeId: string, oculto: boolean) {
+    const c = this.db.challenges.find((x) => x.id === challengeId)
+    if (!c) throw new Error('Desafio não encontrado')
+    c.ranking_oculto = oculto
     this.persist()
   }
 
@@ -2207,6 +2217,8 @@ export class DemoApi implements ForroApi {
       // ex-professor vendo o feed da turma de quem assumiu.
       p.turmas_ensino = []
     }
+    // Ranking escondido para a cerimônia volta a aparecer (ver o real)
+    for (const c of this.db.challenges) c.ranking_oculto = false
     this.db.semestres = [...(this.db.semestres ?? []), new Date().toISOString()]
     this.persist()
     return afetados.length

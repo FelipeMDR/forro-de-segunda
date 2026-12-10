@@ -269,6 +269,12 @@ export interface Challenge {
    */
   forrodex: boolean
   /**
+   * Ranking escondido dos alunos até a cerimônia de premiação; só a
+   * organização vê. O "Encerrar semestre" desliga. Sem a migração 048,
+   * sempre false.
+   */
+  ranking_oculto: boolean
+  /**
    * Desafio de ingresso (ex.: Forró na Rep): o evento, os ids de desafios
    * que ganham a noite extra e os textos dos distintivos. null nos demais.
    */
