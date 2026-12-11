@@ -218,6 +218,22 @@ from (values
         and table_name = 'challenges'
         and column_name = 'ingresso_evolui'
     )
+  ),
+  (
+    '048 — ranking oculto até a cerimônia',
+    exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'challenges'
+        and column_name = 'ranking_oculto'
+    )
+  ),
+  (
+    -- Sem ela o "Encerrar semestre" fecha sem guardar ninguém: as
+    -- matrículas são apagadas e não há como refazer. Confira ANTES.
+    '049 — formaturas (distintivo de formando)',
+    to_regprocedure('public.guardar_formandos_do_semestre()') is not null
+      and to_regclass('public.formaturas') is not null
   )
 ) as t(migracao, aplicada)
 order by migracao;
