@@ -38,6 +38,7 @@ import {
 } from './types'
 import type {
   CacaCongelada,
+  Formatura,
   AberturaAntecipada,
   AberturaAntecipadaInput,
   AgendaEvent,
@@ -205,6 +206,8 @@ interface DB {
   /** Nível de acesso de quem está sem turma (migração 040); sem entrada = Iniciante. */
   trilhaAcesso?: Record<string, NivelTrilha>
   /** Caça aos professores (migração 041) — ausentes em bancos demo antigos. */
+  /** Formaturas (migração 049) — ausentes em bancos demo antigos. */
+  formaturas?: Array<Formatura & { user_id: string }>
   cacaSemestres?: Array<{ id: string; inicio: string | null; fim: string }>
   cacaResultados?: Array<{
     semestre_id: string
@@ -2207,6 +2210,26 @@ export class DemoApi implements ForroApi {
     // turmas, porque o papel de quem tem turma vem dela. Grava direto,
     // sem a checagem de organizador: o encerramento do demo não tem.
     this.gravarCaca(await cacaParaCongelar(this))
+    // Formaturas (migração 049), também antes de zerar: cada matrícula
+    // vira o distintivo de formando. Mesma trava do real contra duplicar
+    // numa nova tentativa do mesmo semestre.
+    const inicio = await this.inicioSemestreAtual()
+    const formaturas = this.db.formaturas ?? []
+    if (!formaturas.some((f) => f.inicio === inicio)) {
+      const fim = new Date().toISOString()
+      this.db.formaturas = [
+        ...formaturas,
+        ...this.db.profiles.flatMap((p) =>
+          p.turmas.map((m) => ({
+            user_id: p.id,
+            turma: m.turma,
+            papel_danca: m.papel_danca,
+            inicio,
+            fim,
+          })),
+        ),
+      ]
+    }
     const afetados = this.db.profiles.filter(
       (p) => p.turmas.length > 0 || p.turmas_ensino.length > 0,
     )
@@ -2310,6 +2333,13 @@ export class DemoApi implements ForroApi {
           d.confirmada && (!desdeData || d.data >= desdeData) && d.data <= ateData,
       )
       .map((d) => ({ de_user: d.de_user, para_user: d.para_user }))
+  }
+
+  async formaturasDe(userId: string): Promise<Formatura[]> {
+    return (this.db.formaturas ?? [])
+      .filter((f) => f.user_id === userId)
+      .map(({ user_id: _dono, ...f }) => f)
+      .sort((a, b) => b.fim.localeCompare(a.fim))
   }
 
   async cacaCongeladaDe(userId: string): Promise<CacaCongelada[]> {
