@@ -14,6 +14,7 @@ import type {
   CacaCongelada,
   Challenge,
   Feriado,
+  Formatura,
   IngressoPerfil,
   PapelDanca,
   ParceiroDanca,
@@ -81,6 +82,7 @@ export async function carregarPerfilStats(
     turmasCadastradas,
     cacaSemestre,
     cacasCongeladas,
+    formaturas,
     destaques,
     ingressos,
   ] = await Promise.all([
@@ -102,6 +104,8 @@ export async function carregarPerfilStats(
     caca,
     // Sem a migração 041 não há caças guardadas
     api.cacaCongeladaDe(userId).catch(() => [] as CacaCongelada[]),
+    // Sem a migração 049 não há formaturas guardadas
+    api.formaturasDe(userId).catch(() => [] as Formatura[]),
     // Sem a migração 042: destaques automáticos
     api.destaquesDe(userId).catch(() => undefined),
     // Sem a migração 043 não há desafio de ingresso: o perfil vale sem isso
@@ -146,6 +150,7 @@ export async function carregarPerfilStats(
         funcaoDisponivel,
       ),
       cacasCongeladas,
+      formaturas,
       ingressos,
     }),
     destaques,
