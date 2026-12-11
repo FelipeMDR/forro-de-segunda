@@ -72,6 +72,7 @@ import type {
   Turma,
   TurmaMembro,
   CacaCongelada,
+  Formatura,
   LiberacaoTrilha,
   NivelTrilha,
   PassoTrilha,
@@ -2408,6 +2409,16 @@ export class SupabaseApi implements ForroApi {
     })
   }
 
+  async formaturasDe(userId: string): Promise<Formatura[]> {
+    const { data, error } = await this.sb
+      .from('formaturas')
+      .select('turma, papel_danca, inicio, fim')
+      .eq('user_id', userId)
+    // Sem a migração 049 a tabela não existe: o perfil vale sem isso
+    if (error) return []
+    return ((data ?? []) as Formatura[]).sort((a, b) => b.fim.localeCompare(a.fim))
+  }
+
   async cacaCongeladaDe(userId: string): Promise<CacaCongelada[]> {
     const { data, error } = await this.sb
       .from('caca_resultados')
@@ -3004,6 +3015,14 @@ export class SupabaseApi implements ForroApi {
     const { error: erroNiveis } = await this.sb.rpc('guardar_niveis_do_semestre')
     if (erroNiveis && !/guardar_niveis_do_semestre/.test(erroNiveis.message)) {
       throw new Error(traduz(erroNiveis.message))
+    }
+    // Formaturas (migração 049), também antes de apagar as matrículas:
+    // cada uma vira o distintivo de formando. Sem a migração a função não
+    // existe e o semestre fecha sem guardar; outro erro interrompe antes
+    // de qualquer coisa ser apagada.
+    const { error: erroFormandos } = await this.sb.rpc('guardar_formandos_do_semestre')
+    if (erroFormandos && !/guardar_formandos_do_semestre/.test(erroFormandos.message)) {
+      throw new Error(traduz(erroFormandos.message))
     }
     // Caça aos professores (migração 041), também antes de apagar as
     // matrículas: o papel de quem tem turma vem dela. Sem a migração a
