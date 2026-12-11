@@ -4,7 +4,14 @@ import type { MarcoCaca, ProgressoCaca } from './caca'
 import { rotuloDoPeriodo, rotuloDoSemestre } from './retrospectiva'
 import { emojiCargo } from './types'
 import { badgeDeIngresso } from './ingresso'
-import type { Badge, CacaCongelada, IngressoPerfil, PapelDanca, TurmaMembro } from './types'
+import type {
+  Badge,
+  CacaCongelada,
+  Formatura,
+  IngressoPerfil,
+  PapelDanca,
+  TurmaMembro,
+} from './types'
 
 const REGRA_CACA =
   'Conta professores diferentes do papel oposto ao seu, com dupla confirmada pelos dois lados. Vale o semestre todo.'
@@ -150,6 +157,8 @@ export function computeBadges(input: {
   }
   /** Caças de semestres já encerrados. */
   cacasCongeladas?: CacaCongelada[]
+  /** Turmas concluídas em semestres encerrados, a mais recente primeiro. */
+  formaturas?: Formatura[]
   /** Desafios de ingresso em que a pessoa entrou: um distintivo por edição. */
   ingressos?: IngressoPerfil[]
 }): Badge[] {
@@ -195,6 +204,21 @@ export function computeBadges(input: {
       descricao: 'Função e turma no semestre',
       tipo: 'Turma',
       regra: 'Vem da turma e da função do semestre. Muda junto quando a turma ou a função mudar.',
+    })
+  }
+
+  // 1.2 Formaturas — turmas concluídas em semestres encerrados, para sempre
+  for (const f of input.formaturas ?? []) {
+    badges.push({
+      id: `formatura-${f.inicio ?? 'inicio'}-${f.turma}`,
+      emoji: '🎓',
+      titulo: `Formando(a) · ${f.turma}`,
+      descricao: f.papel_danca ? `${f.papel_danca} na turma ${f.turma}` : `Turma ${f.turma}`,
+      // Sem `inicio` (primeiro semestre da história), o nome sai do fim
+      tipo: `Formatura · ${rotuloDoPeriodo(f.inicio, f.fim)}`,
+      regra:
+        'Dado a quem estava matriculado na turma quando o semestre foi encerrado. Fica para sempre.',
+      congelado: true,
     })
   }
 

@@ -281,3 +281,56 @@ describe('distintivos de ingresso', () => {
     expect(computeBadges({ ...base, ingressos: [] })).toEqual(computeBadges(base))
   })
 })
+describe('distintivo de formando', () => {
+  const FORMATURA = {
+    turma: 'Avançado',
+    papel_danca: 'Condutor(a)' as const,
+    inicio: '2026-07-20T22:00:00Z',
+    fim: '2026-12-12T00:00:00Z',
+  }
+  const formandos = (formaturas: Parameters<typeof computeBadges>[0]['formaturas']) =>
+    computeBadges({ userId: 'u', turmas: [], checkinDates: [], formaturas }).filter((b) =>
+      b.id.startsWith('formatura'),
+    )
+
+  it('mostra turma, função e o semestre, congelado', () => {
+    expect(formandos([FORMATURA])).toEqual([
+      expect.objectContaining({
+        id: 'formatura-2026-07-20T22:00:00Z-Avançado',
+        emoji: '🎓',
+        titulo: 'Formando(a) · Avançado',
+        descricao: 'Condutor(a) na turma Avançado',
+        tipo: 'Formatura · 2º semestre de 2026',
+        congelado: true,
+      }),
+    ])
+  })
+
+  it('turma sem função diz só a turma', () => {
+    expect(formandos([{ ...FORMATURA, papel_danca: null }])[0].descricao).toBe('Turma Avançado')
+  })
+
+  it('primeiro semestre da história (sem inicio) rotula pelo fim', () => {
+    const [b] = formandos([{ ...FORMATURA, inicio: null }])
+    expect(b.id).toBe('formatura-inicio-Avançado')
+    expect(b.tipo).toBe('Formatura · 2º semestre de 2026')
+  })
+
+  it('duas turmas no mesmo semestre viram dois distintivos', () => {
+    const ids = formandos([FORMATURA, { ...FORMATURA, turma: 'Intermediário' }]).map((b) => b.id)
+    expect(new Set(ids).size).toBe(2)
+  })
+
+  it('vem depois das turmas e antes da função e da caça', () => {
+    const ids = computeBadges({
+      userId: 'u',
+      turmas: [{ turma: 'Avançado', papel_danca: 'Condutor(a)' }],
+      checkinDates: [],
+      formaturas: [FORMATURA],
+      cacasCongeladas: [
+        { inicio: null, fim: '2026-06-30T00:00:00Z', nivel: 1, pegos: 1, meta: 7, total_equipe: 10 },
+      ],
+    }).map((b) => b.id.split('-')[0])
+    expect(ids).toEqual(['turma', 'formatura', 'caca'])
+  })
+})

@@ -16,6 +16,7 @@ const apiVazia = {
   listPerfisPublicos: async () => [],
   listTurmas: async () => [],
   cacaCongeladaDe: async () => [],
+  formaturasDe: async () => [],
   destaquesDe: async () => null,
   ingressosDoPerfil: async () => [],
 } as unknown as ForroApi
@@ -64,5 +65,30 @@ describe('carregarPerfilStats — ingresso', () => {
     } as unknown as ForroApi
     const { badges } = await carregarPerfilStats(api, 'u', [], [])
     expect(badges.some((b) => b.id.startsWith('ingresso-'))).toBe(false)
+  })
+})
+describe('carregarPerfilStats — formaturas', () => {
+  const formatura = {
+    turma: 'Avançado',
+    papel_danca: 'Condutor(a)' as const,
+    inicio: '2026-07-20T22:00:00Z',
+    fim: '2026-12-12T00:00:00Z',
+  }
+
+  it('traz o distintivo de formando', async () => {
+    const api = { ...apiVazia, formaturasDe: async () => [formatura] } as unknown as ForroApi
+    const { badges } = await carregarPerfilStats(api, 'u', [], [])
+    expect(badges.map((b) => b.id)).toContain('formatura-2026-07-20T22:00:00Z-Avançado')
+  })
+
+  it('falha nas formaturas não quebra o perfil', async () => {
+    const api = {
+      ...apiVazia,
+      formaturasDe: async () => {
+        throw new Error('relation "public.formaturas" does not exist')
+      },
+    } as unknown as ForroApi
+    const { badges } = await carregarPerfilStats(api, 'u', [], [])
+    expect(badges.some((b) => b.id.startsWith('formatura'))).toBe(false)
   })
 })
