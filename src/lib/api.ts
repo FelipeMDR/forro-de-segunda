@@ -4,6 +4,7 @@ import type { MusicaTocada } from './retrospectiva'
 import type { PessoaMatricula } from './matricula'
 import type {
   CacaCongelada,
+  CargoDoSemestre,
   Formatura,
   AberturaAntecipada,
   AberturaAntecipadaInput,
@@ -452,6 +453,8 @@ export interface ForroApi {
   cacaCongeladaDe(userId: string): Promise<CacaCongelada[]>
   /** Turmas que a pessoa concluiu, a mais recente primeiro; [] sem a 049. */
   formaturasDe(userId: string): Promise<Formatura[]>
+  /** Cargos da pessoa em semestres encerrados, o mais recente primeiro; [] sem a 050. */
+  equipeDe(userId: string): Promise<CargoDoSemestre[]>
   /** Congela a caça do semestre que acaba de fechar. Só a organização. */
   guardarCacaDoSemestre(p: {
     inicio: string | null
