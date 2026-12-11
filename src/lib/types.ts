@@ -77,6 +77,17 @@ export interface Formatura {
 }
 
 /**
+ * Cargo que a pessoa tinha num semestre já encerrado (migração 050):
+ * base do distintivo 🏛️ da diretoria. Guarda todos os cargos, DJ
+ * inclusive; quem decide o que premiar é `computeBadges`.
+ */
+export interface CargoDoSemestre {
+  cargo: string
+  inicio: string | null
+  fim: string
+}
+
+/**
  * Perfil como os outros alunos podem ver: sem telefone e sem e-mail. A
  * busca de perfis usa este formato justamente para o contato de ninguém
  * sair trafegando para o aparelho de todo mundo.

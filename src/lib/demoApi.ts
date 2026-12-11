@@ -38,6 +38,7 @@ import {
 } from './types'
 import type {
   CacaCongelada,
+  CargoDoSemestre,
   Formatura,
   AberturaAntecipada,
   AberturaAntecipadaInput,
@@ -208,6 +209,8 @@ interface DB {
   /** Caça aos professores (migração 041) — ausentes em bancos demo antigos. */
   /** Formaturas (migração 049) — ausentes em bancos demo antigos. */
   formaturas?: Array<Formatura & { user_id: string }>
+  /** Equipe do semestre (migração 050) — ausente em bancos demo antigos. */
+  equipeSemestres?: Array<CargoDoSemestre & { user_id: string }>
   cacaSemestres?: Array<{ id: string; inicio: string | null; fim: string }>
   cacaResultados?: Array<{
     semestre_id: string
@@ -2230,6 +2233,18 @@ export class DemoApi implements ForroApi {
         ),
       ]
     }
+    // Equipe do semestre (migração 050): foto dos cargos, DJ inclusive.
+    // Só premia — os cargos continuam, a troca de equipe é à mão.
+    const equipe = this.db.equipeSemestres ?? []
+    if (!equipe.some((c) => c.inicio === inicio)) {
+      const fim = new Date().toISOString()
+      this.db.equipeSemestres = [
+        ...equipe,
+        ...this.db.profiles.flatMap((p) =>
+          (p.cargos ?? []).map((cargo) => ({ user_id: p.id, cargo, inicio, fim })),
+        ),
+      ]
+    }
     const afetados = this.db.profiles.filter(
       (p) => p.turmas.length > 0 || p.turmas_ensino.length > 0,
     )
@@ -2333,6 +2348,13 @@ export class DemoApi implements ForroApi {
           d.confirmada && (!desdeData || d.data >= desdeData) && d.data <= ateData,
       )
       .map((d) => ({ de_user: d.de_user, para_user: d.para_user }))
+  }
+
+  async equipeDe(userId: string): Promise<CargoDoSemestre[]> {
+    return (this.db.equipeSemestres ?? [])
+      .filter((c) => c.user_id === userId)
+      .map(({ user_id: _dono, ...c }) => c)
+      .sort((a, b) => b.fim.localeCompare(a.fim))
   }
 
   async formaturasDe(userId: string): Promise<Formatura[]> {
