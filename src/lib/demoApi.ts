@@ -2235,8 +2235,12 @@ export class DemoApi implements ForroApi {
     }
     // Equipe do semestre (migração 050): foto dos cargos, DJ inclusive.
     // Só premia — os cargos continuam, a troca de equipe é à mão.
+    // Sem matrícula nenhuma o semestre já foi encerrado: os cargos
+    // sobrevivem ao encerramento, e um segundo clique premiaria a equipe
+    // num semestre que ela ainda não serviu (igual à 050).
     const equipe = this.db.equipeSemestres ?? []
-    if (!equipe.some((c) => c.inicio === inicio)) {
+    const haSemestre = this.db.profiles.some((p) => p.turmas.length > 0)
+    if (haSemestre && !equipe.some((c) => c.inicio === inicio)) {
       const fim = new Date().toISOString()
       this.db.equipeSemestres = [
         ...equipe,
