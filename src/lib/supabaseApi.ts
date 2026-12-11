@@ -72,6 +72,7 @@ import type {
   Turma,
   TurmaMembro,
   CacaCongelada,
+  CargoDoSemestre,
   Formatura,
   LiberacaoTrilha,
   NivelTrilha,
@@ -2409,6 +2410,16 @@ export class SupabaseApi implements ForroApi {
     })
   }
 
+  async equipeDe(userId: string): Promise<CargoDoSemestre[]> {
+    const { data, error } = await this.sb
+      .from('equipe_semestres')
+      .select('cargo, inicio, fim')
+      .eq('user_id', userId)
+    // Sem a migração 050 a tabela não existe: o perfil vale sem isso
+    if (error) return []
+    return ((data ?? []) as CargoDoSemestre[]).sort((a, b) => b.fim.localeCompare(a.fim))
+  }
+
   async formaturasDe(userId: string): Promise<Formatura[]> {
     const { data, error } = await this.sb
       .from('formaturas')
@@ -3023,6 +3034,13 @@ export class SupabaseApi implements ForroApi {
     const { error: erroFormandos } = await this.sb.rpc('guardar_formandos_do_semestre')
     if (erroFormandos && !/guardar_formandos_do_semestre/.test(erroFormandos.message)) {
       throw new Error(traduz(erroFormandos.message))
+    }
+    // Equipe do semestre (migração 050): foto dos cargos para o
+    // distintivo da diretoria. Só premia — os cargos NÃO são removidos;
+    // a troca de equipe segue à mão no painel. Sem a migração, segue.
+    const { error: erroEquipe } = await this.sb.rpc('guardar_equipe_do_semestre')
+    if (erroEquipe && !/guardar_equipe_do_semestre/.test(erroEquipe.message)) {
+      throw new Error(traduz(erroEquipe.message))
     }
     // Caça aos professores (migração 041), também antes de apagar as
     // matrículas: o papel de quem tem turma vem dela. Sem a migração a
