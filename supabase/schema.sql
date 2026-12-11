@@ -2340,7 +2340,8 @@ create policy "equipe_semestres_select" on public.equipe_semestres
  * linhas gravou.
  *
  * Idempotente: numa nova tentativa do mesmo semestre (mesmo último
- * encerramento), não duplica nem substitui a primeira foto.
+ * encerramento), não duplica nem substitui a primeira foto. E com o
+ * semestre já encerrado (sem matrículas), não grava nada.
  */
 create or replace function public.guardar_equipe_do_semestre()
 returns int
@@ -2354,6 +2355,14 @@ begin
   end if;
 
   select max(encerrado_em) into v_inicio from semestres;
+
+  -- Sem matrícula nenhuma o semestre já foi encerrado. Os cargos
+  -- sobrevivem ao encerramento: um segundo clique copiaria a equipe com o
+  -- encerramento de agora como início, premiando um semestre que ela
+  -- ainda não serviu. O mesmo critério do app (semestreEncerrado).
+  if not exists (select 1 from profile_turmas) then
+    return 0;
+  end if;
 
   if exists (select 1 from equipe_semestres where inicio is not distinct from v_inicio) then
     return 0;

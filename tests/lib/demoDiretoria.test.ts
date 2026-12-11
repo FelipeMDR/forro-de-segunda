@@ -58,6 +58,19 @@ describe('DemoApi — equipe do semestre', () => {
     expect((await api.getProfile(joao.id))?.cargos).toEqual(['Professor(a)', 'DJ'])
   })
 
+  it('encerrar de novo com o semestre já encerrado não premia ninguém', async () => {
+    // Os cargos sobrevivem ao encerramento: um segundo clique copiaria a
+    // equipe com o encerramento de agora como início ("Diretoria 2027.1"
+    // antes de a pessoa servir nele). Sem matrícula, não há semestre.
+    const { api, joao } = await novaApi()
+    await api.encerrarSemestre()
+    vi.setSystemTime(new Date('2026-12-12T02:00:00.000Z'))
+    await api.encerrarSemestre()
+    const lista = await api.equipeDe(joao.id)
+    expect(lista).toHaveLength(2)
+    expect(lista.every((c) => c.inicio === null)).toBe(true)
+  })
+
   it('encerrar de novo no mesmo semestre não duplica', async () => {
     const { api, banco, joao } = await novaApi()
     await api.encerrarSemestre()
