@@ -12,6 +12,7 @@ import type {
   AberturaAntecipada,
   Badge,
   CacaCongelada,
+  CargoDoSemestre,
   Challenge,
   Feriado,
   Formatura,
@@ -83,6 +84,7 @@ export async function carregarPerfilStats(
     cacaSemestre,
     cacasCongeladas,
     formaturas,
+    equipe,
     destaques,
     ingressos,
   ] = await Promise.all([
@@ -106,6 +108,8 @@ export async function carregarPerfilStats(
     api.cacaCongeladaDe(userId).catch(() => [] as CacaCongelada[]),
     // Sem a migração 049 não há formaturas guardadas
     api.formaturasDe(userId).catch(() => [] as Formatura[]),
+    // Sem a migração 050 não há equipe guardada
+    api.equipeDe(userId).catch(() => [] as CargoDoSemestre[]),
     // Sem a migração 042: destaques automáticos
     api.destaquesDe(userId).catch(() => undefined),
     // Sem a migração 043 não há desafio de ingresso: o perfil vale sem isso
@@ -151,6 +155,7 @@ export async function carregarPerfilStats(
       ),
       cacasCongeladas,
       formaturas,
+      equipe,
       ingressos,
     }),
     destaques,

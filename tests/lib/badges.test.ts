@@ -334,3 +334,54 @@ describe('distintivo de formando', () => {
     expect(ids).toEqual(['turma', 'formatura', 'caca'])
   })
 })
+
+describe('distintivo da diretoria', () => {
+  const S2 = { inicio: '2026-07-20T22:00:00Z', fim: '2026-12-12T00:00:00Z' }
+  const diretoria = (equipe: Parameters<typeof computeBadges>[0]['equipe'], cargos?: string[]) =>
+    computeBadges({ userId: 'u', turmas: [], checkinDates: [], cargos, equipe }).filter((b) =>
+      b.id.startsWith('diretoria'),
+    )
+
+  it('um só por semestre, com os cargos na descrição', () => {
+    expect(
+      diretoria([
+        { cargo: 'Membro de Recursos', ...S2 },
+        { cargo: 'Professor(a)', ...S2 },
+      ]),
+    ).toEqual([
+      expect.objectContaining({
+        id: 'diretoria-2026-07-20T22:00:00Z',
+        emoji: '🏛️',
+        titulo: 'Diretoria 2026.2',
+        descricao: 'Professor(a) · Membro de Recursos',
+        tipo: 'Diretoria · 2º semestre de 2026',
+        congelado: true,
+      }),
+    ])
+  })
+
+  it('DJ não conta: só DJ não ganha, e DJ some da descrição', () => {
+    expect(diretoria([{ cargo: 'DJ', ...S2 }])).toEqual([])
+    expect(diretoria([{ cargo: 'Professor(a)', ...S2 }, { cargo: 'DJ', ...S2 }])[0].descricao).toBe(
+      'Professor(a)',
+    )
+  })
+
+  it('dois semestres viram dois distintivos, o mais recente primeiro', () => {
+    const S1 = { inicio: null, fim: '2026-08-17T00:00:00Z' }
+    const lista = diretoria([{ cargo: 'Monitor(a)', ...S1 }, { cargo: 'Professor(a)', ...S2 }])
+    expect(lista.map((b) => b.titulo)).toEqual(['Diretoria 2026.2', 'Diretoria 2026.1'])
+    expect(new Set(lista.map((b) => b.id)).size).toBe(2)
+  })
+
+  it('vem logo depois dos cargos atuais', () => {
+    const ids = computeBadges({
+      userId: 'u',
+      turmas: [{ turma: 'Avançado', papel_danca: 'Condutor(a)' }],
+      checkinDates: [],
+      cargos: ['Professor(a)'],
+      equipe: [{ cargo: 'Professor(a)', ...S2 }],
+    }).map((b) => b.id.split('-')[0])
+    expect(ids).toEqual(['cargo', 'diretoria', 'turma'])
+  })
+})
