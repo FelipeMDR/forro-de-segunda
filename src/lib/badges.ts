@@ -1,12 +1,18 @@
 import { diasDistintos, toISODate } from './dates'
 import { marcosDaCaca } from './caca'
 import type { MarcoCaca, ProgressoCaca } from './caca'
-import { rotuloDoPeriodo, rotuloDoSemestre } from './retrospectiva'
-import { emojiCargo } from './types'
+import {
+  referenciaDoPeriodo,
+  rotuloDoPeriodo,
+  rotuloDoSemestre,
+  semestreDe,
+} from './retrospectiva'
+import { emojiCargo, pesoCargo } from './types'
 import { badgeDeIngresso } from './ingresso'
 import type {
   Badge,
   CacaCongelada,
+  CargoDoSemestre,
   Formatura,
   IngressoPerfil,
   PapelDanca,
@@ -159,6 +165,8 @@ export function computeBadges(input: {
   cacasCongeladas?: CacaCongelada[]
   /** Turmas concluídas em semestres encerrados, a mais recente primeiro. */
   formaturas?: Formatura[]
+  /** Cargos guardados de semestres encerrados, o mais recente primeiro. */
+  equipe?: CargoDoSemestre[]
   /** Desafios de ingresso em que a pessoa entrou: um distintivo por edição. */
   ingressos?: IngressoPerfil[]
 }): Badge[] {
@@ -173,6 +181,27 @@ export function computeBadges(input: {
       descricao: 'Cargo no Forró de Segunda',
       tipo: 'Cargo',
       regra: 'Dado pela organização a quem tem um papel no projeto. Aparece primeiro no perfil.',
+    })
+  }
+
+  // 0.1 Diretoria — quem teve cargo em semestres encerrados, um por
+  // semestre. DJ não conta (decisão da organização); fica guardado, mas
+  // não premia. Sem cargo além de DJ, não há distintivo.
+  for (const grupo of porSemestre(input.equipe ?? [])) {
+    const cargos = grupo.cargos
+      .filter((c) => !ehDj(c))
+      .sort((a, b) => pesoCargo(a) - pesoCargo(b))
+    if (cargos.length === 0) continue
+    const { ano, numero } = semestreDe(referenciaDoPeriodo(grupo.inicio, grupo.fim))
+    badges.push({
+      id: `diretoria-${grupo.inicio ?? 'inicio'}`,
+      emoji: '🏛️',
+      titulo: `Diretoria ${ano}.${numero}`,
+      descricao: cargos.join(' · '),
+      tipo: `Diretoria · ${rotuloDoPeriodo(grupo.inicio, grupo.fim)}`,
+      regra:
+        'Dado a quem tinha cargo na equipe quando o semestre foi encerrado (DJ não conta). Fica para sempre.',
+      congelado: true,
     })
   }
 
@@ -309,6 +338,21 @@ export function computeBadges(input: {
   }
 
   return badges
+}
+
+/** DJ pela palavra no nome, a mesma regra do emoji de cargo. */
+const ehDj = (cargo: string) => cargo.toLowerCase().split(/[^a-z]+/).includes('dj')
+
+/** Cargos guardados agrupados por semestre, o mais recente primeiro. */
+function porSemestre(equipe: CargoDoSemestre[]) {
+  const grupos = new Map<string, { inicio: string | null; fim: string; cargos: string[] }>()
+  for (const c of equipe) {
+    const chave = `${c.inicio ?? ''}|${c.fim}`
+    let g = grupos.get(chave)
+    if (!g) grupos.set(chave, (g = { inicio: c.inicio, fim: c.fim, cargos: [] }))
+    g.cargos.push(c.cargo)
+  }
+  return [...grupos.values()].sort((a, b) => b.fim.localeCompare(a.fim))
 }
 
 const TIPO_CACA = 'Caça aos professores'

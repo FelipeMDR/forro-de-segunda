@@ -17,6 +17,7 @@ const apiVazia = {
   listTurmas: async () => [],
   cacaCongeladaDe: async () => [],
   formaturasDe: async () => [],
+  equipeDe: async () => [],
   destaquesDe: async () => null,
   ingressosDoPerfil: async () => [],
 } as unknown as ForroApi
@@ -90,5 +91,26 @@ describe('carregarPerfilStats — formaturas', () => {
     } as unknown as ForroApi
     const { badges } = await carregarPerfilStats(api, 'u', [], [])
     expect(badges.some((b) => b.id.startsWith('formatura'))).toBe(false)
+  })
+})
+
+describe('carregarPerfilStats — diretoria', () => {
+  const linha = { cargo: 'Professor(a)', inicio: '2026-07-20T22:00:00Z', fim: '2026-12-12T00:00:00Z' }
+
+  it('traz o distintivo da diretoria', async () => {
+    const api = { ...apiVazia, equipeDe: async () => [linha] } as unknown as ForroApi
+    const { badges } = await carregarPerfilStats(api, 'u', [], [])
+    expect(badges.map((b) => b.id)).toContain('diretoria-2026-07-20T22:00:00Z')
+  })
+
+  it('falha na equipe não quebra o perfil', async () => {
+    const api = {
+      ...apiVazia,
+      equipeDe: async () => {
+        throw new Error('relation "public.equipe_semestres" does not exist')
+      },
+    } as unknown as ForroApi
+    const { badges } = await carregarPerfilStats(api, 'u', [], [])
+    expect(badges.some((b) => b.id.startsWith('diretoria'))).toBe(false)
   })
 })
