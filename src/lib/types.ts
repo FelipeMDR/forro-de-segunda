@@ -65,6 +65,18 @@ export interface CacaCongelada {
 }
 
 /**
+ * Matrícula de um semestre já encerrado (migração 049): vira o
+ * distintivo 🎓 de formando. `inicio` = encerramento anterior (nulo no
+ * primeiro da história); `fim` = quando o semestre foi encerrado.
+ */
+export interface Formatura {
+  turma: string
+  papel_danca: PapelDanca | null
+  inicio: string | null
+  fim: string
+}
+
+/**
  * Perfil como os outros alunos podem ver: sem telefone e sem e-mail. A
  * busca de perfis usa este formato justamente para o contato de ninguém
  * sair trafegando para o aparelho de todo mundo.
