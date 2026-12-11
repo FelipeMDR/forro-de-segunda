@@ -234,6 +234,12 @@ from (values
     '049 — formaturas (distintivo de formando)',
     to_regprocedure('public.guardar_formandos_do_semestre()') is not null
       and to_regclass('public.formaturas') is not null
+  ),
+  (
+    -- Idem: sem ela o encerramento fecha sem guardar a equipe
+    '050 — equipe do semestre (distintivo da diretoria)',
+    to_regprocedure('public.guardar_equipe_do_semestre()') is not null
+      and to_regclass('public.equipe_semestres') is not null
   )
 ) as t(migracao, aplicada)
 order by migracao;
