@@ -21,6 +21,7 @@ import { carregarPerfilStats, type PerfilStats } from '../lib/perfilStats'
 import { useTema } from '../lib/tema'
 import type { Badge, CheckinFavorito, PapelDanca } from '../lib/types'
 import { usePodeSerDJ } from '../lib/usePodeSerDJ'
+import { carregarRetrospectivaAberta } from '../lib/retrospectiva'
 import { useLembrado } from '../lib/memoriaTelas'
 
 export function ProfilePage() {
@@ -42,7 +43,7 @@ export function ProfilePage() {
     null,
   )
   const [semestreEncerrado, setSemestreEncerrado] = useLembrado(
-    'semestreEncerrado',
+    'retrospectivaAberta',
     false,
   )
   const [dexSemestre, setDexSemestre] = useLembrado<number | null>('perfil:dex', null)
@@ -107,8 +108,7 @@ export function ProfilePage() {
         console.error('[perfil] falha ao carregar favoritos', e)
         setFavoritos([])
       })
-    void api
-      .semestreEncerrado()
+    void carregarRetrospectivaAberta(api)
       .then(setSemestreEncerrado)
       .catch(() => setSemestreEncerrado(false))
     // Forródex do semestre: pessoas com dupla confirmada desde o corte

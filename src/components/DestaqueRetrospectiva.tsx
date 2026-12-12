@@ -3,7 +3,11 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useNoite } from '../context/NoiteContext'
 import { useLembrado } from '../lib/memoriaTelas'
-import { desafioDoSemestre, periodoDoDesafio } from '../lib/retrospectiva'
+import {
+  carregarRetrospectivaAberta,
+  desafioDoSemestre,
+  periodoDoDesafio,
+} from '../lib/retrospectiva'
 import { codigoDoSemestre } from '../lib/storyRetrospectiva'
 import { Icone } from './Icone'
 
@@ -13,20 +17,18 @@ import { Icone } from './Icone'
  * Avisos e perfil já tinham o convite, mas só achava quem ia procurar.
  * Aqui ele aparece grande, com a cara do story que vai sair dali (o
  * laranja com o sol de raios), para ninguém passar o fim do semestre
- * sem ver. Mesmo critério dos outros convites: só com o semestre
- * encerrado (`semestreEncerrado`).
+ * sem ver. Mesmo critério dos outros convites: do encerramento até o
+ * semestre seguinte começar (`retrospectivaAberta`).
  */
 export function DestaqueRetrospectiva() {
   const { api } = useAuth()
   const { desafios } = useNoite()
-  const [encerrado, setEncerrado] = useLembrado('semestreEncerrado', false)
+  const [encerrado, setEncerrado] = useLembrado('retrospectivaAberta', false)
 
   useEffect(() => {
     let vivo = true
-    void api
-      .semestreEncerrado()
+    void carregarRetrospectivaAberta(api)
       .then((e) => vivo && setEncerrado(e))
-      // Sem a migração 017: sem convite, a Hoje segue igual
       .catch(() => vivo && setEncerrado(false))
     return () => {
       vivo = false
