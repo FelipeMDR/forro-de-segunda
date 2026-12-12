@@ -102,6 +102,53 @@ export function naNoiteDoDesafio(
   return noite >= desafio.data_inicio && noite <= desafio.data_fim
 }
 
+/** Sem desafio do semestre, por quantos dias o convite fica depois do encerramento. */
+export const DIAS_RETROSPECTIVA_SEM_DESAFIO = 60
+
+/**
+ * A retrospectiva está aberta? Fica do "Encerrar semestre" até o
+ * semestre seguinte começar de verdade.
+ *
+ * Antes era "ninguém tem turma" (`semestreEncerrado`), e o convite sumia
+ * na primeira matrícula: um cadastro novo com o telefone na lista de
+ * chamada já entra com turma, e um organizador adiantando a matrícula
+ * também. Agora conta o último encerramento:
+ * - com o desafio do semestre (Forródex), ela vale enquanto ele for o
+ *   que já tinha começado antes do encerramento — o desafio novo,
+ *   criado para o semestre seguinte, fecha a retrospectiva;
+ * - sem ele, vale por `DIAS_RETROSPECTIVA_SEM_DESAFIO` dias.
+ * `encerramentos` vem em ordem cronológica.
+ */
+export function retrospectivaAberta(
+  encerramentos: string[],
+  principal: Pick<Challenge, 'data_inicio'> | null,
+  agora: Date = new Date(),
+): boolean {
+  const ultimo = encerramentos.at(-1)
+  if (!ultimo) return false
+  const fim = new Date(ultimo)
+  if (principal) return principal.data_inicio <= diaDaNoite(fim)
+  return agora.getTime() - fim.getTime() < DIAS_RETROSPECTIVA_SEM_DESAFIO * 86_400_000
+}
+
+/**
+ * `retrospectivaAberta` buscando o que precisa. Ainda aceita o critério
+ * antigo (ninguém com turma) para quem está sem a migração 017, que não
+ * tem o histórico de encerramentos.
+ */
+export async function carregarRetrospectivaAberta(api: {
+  encerramentosDeSemestre(): Promise<string[]>
+  listChallenges(): Promise<Challenge[]>
+  semestreEncerrado(): Promise<boolean>
+}): Promise<boolean> {
+  const [encerramentos, desafios, semTurmas] = await Promise.all([
+    api.encerramentosDeSemestre().catch(() => [] as string[]),
+    api.listChallenges().catch(() => [] as Challenge[]),
+    api.semestreEncerrado().catch(() => false),
+  ])
+  return retrospectivaAberta(encerramentos, desafioDoSemestre(desafios)) || semTurmas
+}
+
 /** Período da retrospectiva a partir do desafio do semestre. */
 export function periodoDoDesafio(desafio: Pick<Challenge, 'data_inicio'>): {
   /** Começo da primeira noite (ISO) — o corte das consultas. */

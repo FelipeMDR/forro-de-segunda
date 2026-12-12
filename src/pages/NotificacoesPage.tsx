@@ -10,6 +10,7 @@ import { useToast } from '../context/ToastContext'
 import { formatDate, formatRelative } from '../lib/dates'
 import { PAGINA_NOTIFICACOES } from '../lib/types'
 import type { Notificacao } from '../lib/types'
+import { carregarRetrospectivaAberta } from '../lib/retrospectiva'
 import { useLembrado } from '../lib/memoriaTelas'
 
 /**
@@ -152,7 +153,7 @@ export function NotificacoesPage() {
   const [carregandoMais, setCarregandoMais] = useState(false)
   const [temMais, setTemMais] = useLembrado('avisos:temMais', true)
   const [semestreEncerrado, setSemestreEncerrado] = useLembrado(
-    'semestreEncerrado',
+    'retrospectivaAberta',
     false,
   )
   /**
@@ -219,10 +220,8 @@ export function NotificacoesPage() {
       .marcarNotificacoesVistas()
       .then((antes) => setVistoAntes(antes))
       .catch(() => setVistoAntes(undefined))
-    void api
-      .semestreEncerrado()
+    void carregarRetrospectivaAberta(api)
       .then(setSemestreEncerrado)
-      // Sem a migração 017 a tabela não existe — o painel vale sem o convite
       .catch(() => setSemestreEncerrado(false))
   }, [api, carregar])
 
