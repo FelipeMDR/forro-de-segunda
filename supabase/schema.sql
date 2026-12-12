@@ -546,8 +546,9 @@ create trigger profiles_protege_telefone
 
 -- Check-in não tem policy de update: favoritar e editar a legenda são as
 -- ÚNICAS alterações permitidas, cada uma pela sua função (uma policy
--- deixaria o dono trocar também a foto e a data depois de publicadas). O teto de 12 existe porque favorito
--- significa foto guardada pra sempre (ver LIMITE_FAVORITOS no app).
+-- deixaria o dono trocar também a foto e a data depois de publicadas). O teto de 12 POR SEMESTRE
+-- (período entre dois encerramentos, migração 051) existe porque favorito
+-- significa foto guardada pra sempre (ver LIMITE_FAVORITOS e periodoDe no app).
 create or replace function public.favoritar_checkin(
   p_checkin uuid,
   p_valor boolean
@@ -559,9 +560,13 @@ set search_path = public
 as $$
 declare
   v_dono uuid;
+  v_criado timestamptz;
+  v_inicio timestamptz;
+  v_fim timestamptz;
   v_total int;
 begin
-  select user_id into v_dono from public.checkins where id = p_checkin;
+  select user_id, criado_em into v_dono, v_criado
+  from public.checkins where id = p_checkin;
   if v_dono is null then
     raise exception 'Check-in não encontrado';
   end if;
@@ -570,11 +575,22 @@ begin
   end if;
 
   if p_valor then
+    -- Período da foto: do último encerramento ANTES dela ao primeiro
+    -- encerramento a partir dela (nulos = sem limite daquele lado)
+    select max(encerrado_em) into v_inicio
+    from public.semestres where encerrado_em < v_criado;
+    select min(encerrado_em) into v_fim
+    from public.semestres where encerrado_em >= v_criado;
+
     select count(*) into v_total
     from public.checkins
-    where user_id = auth.uid() and favorito and id <> p_checkin;
+    where user_id = auth.uid()
+      and favorito
+      and id <> p_checkin
+      and (v_inicio is null or criado_em > v_inicio)
+      and (v_fim is null or criado_em <= v_fim);
     if v_total >= 12 then
-      raise exception 'Você já tem 12 favoritos. Desmarque um para guardar outro.';
+      raise exception 'Você já guardou 12 fotos deste semestre. Desmarque uma dele para guardar outra.';
     end if;
   end if;
 

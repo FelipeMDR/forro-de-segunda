@@ -41,7 +41,7 @@ As aulas acontecem a semana toda — forró de segunda a segunda! 🎶
   A coordenada do aluno **nunca é guardada** — é avaliada no servidor no
   momento do check-in e só o veredito fica salvo
 - **Favoritos ⭐** — o aluno marca os próprios check-ins que quer guardar
-  (até 12). Eles viram uma galeria no perfil e ficam **de fora da política
+  (até 12 por semestre). Eles viram uma galeria no perfil e ficam **de fora da política
   de retenção**, que arquiva as demais fotos depois de 4 meses
 - **Check-in só com foto na hora** — a câmera abre dentro do app (sem
   galeria, nada de foto antiga); a imagem é comprimida no celular

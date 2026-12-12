@@ -259,7 +259,7 @@ export interface ForroApi {
   /**
    * Marca/desmarca um check-in próprio como favorito. Favoritos ficam
    * numa galeria no perfil e escapam da política de retenção de fotos.
-   * Erro se passar de LIMITE_FAVORITOS.
+   * Erro se passar de LIMITE_FAVORITOS no semestre da foto (`periodoDe`).
    */
   setFavorito(checkinId: string, favorito: boolean): Promise<void>
   /** Galeria de favoritos de alguém (própria ou de outro aluno). */

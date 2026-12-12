@@ -891,8 +891,8 @@ export class SupabaseApi implements ForroApi {
   }
 
   async favoritosCompletosDe(userId: string): Promise<FeedItem[]> {
-    // Sem paginação: o teto de favoritos (LIMITE_FAVORITOS) já segura o
-    // tamanho, e uma consulta só sai mais barato que uma por foto.
+    // Sem paginação: o teto de favoritos (LIMITE_FAVORITOS por semestre)
+    // já segura o tamanho, e uma consulta só sai mais barato que uma por foto.
     const res = await this.sb
       .from('checkins')
       .select(

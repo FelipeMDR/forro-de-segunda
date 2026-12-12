@@ -15,6 +15,7 @@ import { BotaoSuave, Confirmar, Contador, Interruptor } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { computeBadges } from '../lib/badges'
+import { favoritosDoSemestreAtual } from '../lib/favoritos'
 import { carregarParceiros } from '../lib/forrodex'
 import { compressImage, LIMITE_AVATAR } from '../lib/image'
 import { carregarPerfilStats, type PerfilStats } from '../lib/perfilStats'
@@ -39,6 +40,10 @@ export function ProfilePage() {
   )
   const [favoritos, setFavoritos] = useLembrado<CheckinFavorito[] | null>(
     'perfil:favoritos',
+    null,
+  )
+  const [encerramentos, setEncerramentos] = useLembrado<string[] | null>(
+    'perfil:encerramentos',
     null,
   )
   const [semestreEncerrado, setSemestreEncerrado] = useLembrado(
@@ -107,6 +112,12 @@ export function ProfilePage() {
         console.error('[perfil] falha ao carregar favoritos', e)
         setFavoritos([])
       })
+    // O teto de favoritos é por semestre: o contador precisa saber onde
+    // o semestre atual começou
+    void api
+      .encerramentosDeSemestre()
+      .then(setEncerramentos)
+      .catch(() => setEncerramentos([]))
     void api
       .semestreEncerrado()
       .then(setSemestreEncerrado)
@@ -297,8 +308,10 @@ export function ProfilePage() {
       <FavoritosGrid
         userId={profile.id}
         favoritos={favoritos}
-        mostrarLimite
-        vazio="Toque no marcador de um check-in seu no feed para guardar aqui. Favoritos ficam salvos para sempre — os outros são arquivados depois de 4 meses."
+        guardadosNoSemestre={
+          favoritos && encerramentos ? favoritosDoSemestreAtual(favoritos, encerramentos) : null
+        }
+        vazio="Toque no marcador de um check-in seu no feed para guardar a foto aqui. São 12 por semestre, e elas ficam salvas para sempre — as outras são arquivadas depois de 4 meses."
       />
 
       <div className="mx-4 mt-6 flex flex-col overflow-hidden rounded-[20px] border border-linha bg-sf">

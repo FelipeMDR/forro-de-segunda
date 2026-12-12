@@ -4,6 +4,7 @@ import { mensagemForrodexOcupada, pontosDeParcerias } from './forrodex'
 import type { ForroApi } from './api'
 import { cacaParaCongelar } from './caca'
 import { MAX_DESTAQUES } from './destaques'
+import { periodoDe } from './favoritos'
 import { aplicarNoitesExtras, textosPadraoIngresso } from './ingresso'
 import {
   addDays,
@@ -1185,12 +1186,20 @@ export class DemoApi implements ForroApi {
       throw new Error('Você só pode favoritar os seus próprios check-ins')
     }
     if (favorito) {
+      // O teto é por semestre: conta só as fotos do mesmo período da
+      // que está sendo guardada (ver `periodoDe`, migração 051)
+      const encerramentos = this.db.semestres ?? []
+      const periodo = periodoDe(c.criado_em, encerramentos)
       const total = this.db.checkins.filter(
-        (x) => x.user_id === c.user_id && x.favorito && x.id !== checkinId,
+        (x) =>
+          x.user_id === c.user_id &&
+          x.favorito &&
+          x.id !== checkinId &&
+          periodoDe(x.criado_em, encerramentos) === periodo,
       ).length
       if (total >= LIMITE_FAVORITOS) {
         throw new Error(
-          `Você já tem ${LIMITE_FAVORITOS} favoritos. Desmarque um para guardar outro.`,
+          `Você já guardou ${LIMITE_FAVORITOS} fotos deste semestre. Desmarque uma dele para guardar outra.`,
         )
       }
     }
