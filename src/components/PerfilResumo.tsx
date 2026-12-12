@@ -118,22 +118,25 @@ export function FavoritosGrid({
   userId,
   favoritos,
   vazio,
-  mostrarLimite = false,
+  guardadosNoSemestre = null,
 }: {
   /** Dono dos favoritos — para onde a miniatura leva. */
   userId: string
   favoritos: CheckinFavorito[] | null
   vazio: string
-  /** Só no próprio perfil: lembra quantos ainda dá pra guardar. */
-  mostrarLimite?: boolean
+  /**
+   * Só no próprio perfil: quantos favoritos são do semestre em andamento,
+   * para lembrar quantos ainda dá pra guardar (o teto é por semestre).
+   */
+  guardadosNoSemestre?: number | null
 }) {
   return (
     <section className="flex flex-col gap-3 px-4 pt-6">
       <div className="flex items-baseline justify-between px-1">
         <span className="text-[19px] font-extrabold">Favoritos</span>
-        {mostrarLimite && favoritos && (
+        {guardadosNoSemestre !== null && (
           <span className="text-[13px] text-ink3">
-            {favoritos.length} de {LIMITE_FAVORITOS} · não são apagados
+            {guardadosNoSemestre} de {LIMITE_FAVORITOS} neste semestre
           </span>
         )}
       </div>

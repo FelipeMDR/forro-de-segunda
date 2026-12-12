@@ -138,7 +138,7 @@ export function PrivacidadePage() {
             <strong>Fotos de check-in: 4 meses.</strong> Depois disso elas
             são apagadas automaticamente e fica só o registro de que você
             esteve presente. As fotos que você marcar como{' '}
-            <strong>favoritas</strong> (até 12) escapam dessa limpeza e ficam
+            <strong>favoritas</strong> (até 12 por semestre) escapam dessa limpeza e ficam
             guardadas enquanto a conta existir.
           </p>
           <p>

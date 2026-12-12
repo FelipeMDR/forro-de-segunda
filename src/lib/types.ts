@@ -153,9 +153,11 @@ export interface CheckinFavorito {
 }
 
 /**
- * Teto de favoritos por pessoa. Favorito = foto que nunca é apagada,
- * então o limite é o que segura o storage dentro do plano gratuito.
- * Mudou aqui? Mude também em `favoritar_checkin` (migração 005).
+ * Teto de favoritos por pessoa EM CADA SEMESTRE (período entre dois
+ * encerramentos — ver `periodoDe` em lib/favoritos.ts). Favorito = foto
+ * que nunca é apagada, então o limite é o que segura o storage dentro
+ * do plano gratuito. Mudou aqui? Mude também em `favoritar_checkin`
+ * (migração 051).
  */
 export const LIMITE_FAVORITOS = 12
 
