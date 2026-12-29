@@ -144,9 +144,12 @@ function Casca() {
 
   const imersiva = IMERSIVAS.some((p) => pathname.startsWith(p))
   const aba = abaDe(pathname)
+  // O planejamento é a única tela que cresce no computador: a grade da
+  // semana e o calendário não cabem na coluna de celular
+  const larga = pathname.startsWith('/organizador/planejamento')
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">
+    <div className={`mx-auto flex min-h-dvh w-full max-w-md flex-col ${larga ? 'lg:max-w-6xl' : ''}`}>
       {/* pt = safe area: no iPhone o app roda sob a barra de status */}
       <main
         className={`flex-1 ${imersiva ? '' : 'pb-28'}`}

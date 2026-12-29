@@ -61,6 +61,11 @@ As aulas acontecem a semana toda — forró de segunda a segunda! 🎶
 - **Painel do organizador** — agenda, lista de chamada (telefone → turma),
   turmas dos alunos, frequência mensal com CSV, **resultado do desafio em
   CSV** e moderação de denúncias
+- **Planejamento do semestre** — só para a organização: semanas, calendário,
+  turmas e aulas, dia de nivelamento e pendências num lugar só. Marcar um
+  feriado ou trocar uma data empurra as aulas seguintes sozinho, e o
+  próximo semestre começa copiando o anterior (migração 052). Não mexe na
+  Agenda que os alunos veem
 - **PWA instalável** — ícone na tela inicial, funciona offline (app shell),
   notificações push (Fase 4)
 

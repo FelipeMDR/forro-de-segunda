@@ -1,3 +1,4 @@
+import type { ItemPlano, ItemPlanoInput, ItemSolto, Planejamento } from './planejamento'
 import type { Coordenada } from './geo'
 import type { EventoDivulgacao, TipoEventoDivulgacao } from './metricasDivulgacao'
 import type { MusicaTocada } from './retrospectiva'
@@ -479,6 +480,22 @@ export interface ForroApi {
   /** Cria (sem `id`) ou atualiza uma aula sem vídeo. Professores e organização. */
   salvarAulaSemVideo(a: AulaSemVideoInput): Promise<void>
   removerAulaSemVideo(id: string): Promise<void>
+
+  // ---- Planejamento do semestre (migração 052), só para a organização ----
+  listPlanejamentos(): Promise<Planejamento[]>
+  /** Tudo o que foi decidido num planejamento; o resto é calculado (lib/planejamento.ts). */
+  listItensPlano(planejamentoId: string): Promise<ItemPlano[]>
+  /** Cria o período já com os itens de partida. Devolve o id. */
+  criarPlanejamento(p: Omit<Planejamento, 'id'>, itens: ItemSolto[]): Promise<string>
+  /** Muda nome e período. */
+  salvarPlanejamento(p: Planejamento): Promise<void>
+  /** Apaga o planejamento com tudo o que tem dentro. */
+  removerPlanejamento(id: string): Promise<void>
+  /** Cria (sem `id`) ou atualiza um item. */
+  salvarItemPlano(item: ItemPlanoInput): Promise<void>
+  /** Tirar uma turma leva junto as trocas e a escala dela. */
+  removerItemPlano(id: string): Promise<void>
+
   /** Nível e primeira aula da trilha de uma turma. */
   definirTrilhaDaTurma(turma: string, nivel: NivelTrilha | null, inicio: string | null): Promise<void>
   /** Passos que EU liberei com chave. */

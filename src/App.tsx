@@ -44,6 +44,13 @@ import { DistintivosPage, NovoDistintivoPage } from './pages/painel/DistintivosP
 import { FrequenciaPage } from './pages/painel/FrequenciaPage'
 import { AgendaHub, PainelHome, PessoasHub } from './pages/painel/HubPage'
 import { ImportarPage } from './pages/painel/ImportarPage'
+import { CalendarioPage } from './pages/painel/planejamento/CalendarioPage'
+import { PlanejamentoLayout } from './pages/painel/planejamento/contexto'
+import { NivelamentoPage } from './pages/painel/planejamento/NivelamentoPage'
+import { PendenciasPage } from './pages/painel/planejamento/PendenciasPage'
+import { PlanejamentoPage } from './pages/painel/planejamento/PlanejamentoPage'
+import { SemanasPage } from './pages/painel/planejamento/SemanasPage'
+import { TurmaPlanoPage, TurmasPlanoPage } from './pages/painel/planejamento/TurmasPlanoPage'
 import { CargosPage, SemestrePage, TurmasPage } from './pages/painel/TurmasCargosPage'
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -116,6 +123,15 @@ export default function App() {
                 <Route path="agenda/aulas" element={<AgendaPainelPage />} />
                 <Route path="agenda/evento" element={<NovoEventoPage />} />
                 <Route path="agenda/cronograma" element={<CronogramaPage />} />
+                <Route path="planejamento" element={<PlanejamentoLayout />}>
+                  <Route index element={<PlanejamentoPage />} />
+                  <Route path="semanas" element={<SemanasPage />} />
+                  <Route path="calendario" element={<CalendarioPage />} />
+                  <Route path="turmas" element={<TurmasPlanoPage />} />
+                  <Route path="turmas/:id" element={<TurmaPlanoPage />} />
+                  <Route path="nivelamento" element={<NivelamentoPage />} />
+                  <Route path="pendencias" element={<PendenciasPage />} />
+                </Route>
                 <Route path="distintivos" element={<DistintivosPage />} />
                 <Route path="distintivos/novo" element={<NovoDistintivoPage />} />
                 <Route path="frequencia" element={<FrequenciaPage />} />
