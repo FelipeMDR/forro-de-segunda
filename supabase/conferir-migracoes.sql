@@ -240,6 +240,11 @@ from (values
     '050 — equipe do semestre (distintivo da diretoria)',
     to_regprocedure('public.guardar_equipe_do_semestre()') is not null
       and to_regclass('public.equipe_semestres') is not null
+  ),
+  (
+    '052 — planejamento do semestre',
+    to_regclass('public.planejamentos') is not null
+      and to_regclass('public.planejamento_itens') is not null
   )
 ) as t(migracao, aplicada)
 order by migracao;

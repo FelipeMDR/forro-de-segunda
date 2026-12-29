@@ -1,3 +1,4 @@
+import type { ItemPlano, ItemPlanoInput, ItemSolto, Planejamento } from './planejamento'
 import { novoId } from './uuid'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { EmailNaoConfirmado, type ForroApi } from './api'
@@ -2532,6 +2533,75 @@ export class SupabaseApi implements ForroApi {
 
   async removerAulaSemVideo(id: string) {
     ok(await this.sb.from('trilha_aulas_sem_video').delete().eq('id', id))
+  }
+
+  async listPlanejamentos(): Promise<Planejamento[]> {
+    const { data, error } = await this.sb
+      .from('planejamentos')
+      .select('id, nome, inicio, fim')
+      .order('inicio')
+    // Tabela que não existe: diz o que fazer em vez do erro cru do PostgREST
+    if (error && ['PGRST205', '42P01'].includes(error.code))
+      throw new Error('Falta rodar a migração 052 no Supabase.')
+    return ok({ data, error }) as Planejamento[]
+  }
+
+  async listItensPlano(planejamentoId: string): Promise<ItemPlano[]> {
+    // Um semestre cheio, com a escala toda, dá ~250 itens: longe dos 1000 do PostgREST
+    return ok(
+      await this.sb
+        .from('planejamento_itens')
+        .select('id, planejamento_id, tipo, ordem, dados')
+        .eq('planejamento_id', planejamentoId),
+    ) as ItemPlano[]
+  }
+
+  async criarPlanejamento(p: Omit<Planejamento, 'id'>, itens: ItemSolto[]): Promise<string> {
+    const res = await this.sb
+      .from('planejamentos')
+      .insert({ ...p, nome: p.nome.trim() })
+      .select('id')
+      .single()
+    if (res.error?.code === '23505') throw new Error('Já existe um planejamento com esse nome')
+    const { id } = ok(res) as { id: string }
+    if (itens.length) {
+      const linhas: object[] = itens.map((i) => ({ ...i, planejamento_id: id }))
+      const { error } = await this.sb.from('planejamento_itens').insert(linhas)
+      if (error) {
+        // Sem os itens seria um planejamento vazio com nome já ocupado
+        await this.sb.from('planejamentos').delete().eq('id', id)
+        throw new Error(traduz(error.message))
+      }
+    }
+    return id
+  }
+
+  async salvarPlanejamento({ id, nome, inicio, fim }: Planejamento) {
+    const res = await this.sb
+      .from('planejamentos')
+      .update({ nome: nome.trim(), inicio, fim })
+      .eq('id', id)
+    if (res.error?.code === '23505') throw new Error('Já existe um planejamento com esse nome')
+    ok(res)
+  }
+
+  async removerPlanejamento(id: string) {
+    ok(await this.sb.from('planejamentos').delete().eq('id', id))
+  }
+
+  async salvarItemPlano(item: ItemPlanoInput) {
+    const { id, ...campos } = item
+    const linha: object = campos
+    ok(
+      id
+        ? await this.sb.from('planejamento_itens').update(linha).eq('id', id)
+        : await this.sb.from('planejamento_itens').insert(linha),
+    )
+  }
+
+  async removerItemPlano(id: string) {
+    ok(await this.sb.from('planejamento_itens').delete().eq('dados->>turma_id', id))
+    ok(await this.sb.from('planejamento_itens').delete().eq('id', id))
   }
 
   async definirTrilhaDaTurma(turma: string, nivel: NivelTrilha | null, inicio: string | null) {

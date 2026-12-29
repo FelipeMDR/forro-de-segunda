@@ -27,6 +27,8 @@ import type { PessoaMatricula } from './matricula'
 import { NOME_PADRAO } from './nome'
 import { ordenarFila } from './filaMusica'
 import { ordenarPassos, REGRAS_PADRAO, somaDias, videoDoYoutube } from './trilha'
+import type { ItemPlano, ItemPlanoInput, ItemSolto, Planejamento } from './planejamento'
+import { planejamentoDemo } from './planejamentoDemo'
 import { compactarNotificacoes } from './notificacoes'
 import { noitesNaoAnuladas } from './presenca'
 import type { MusicaTocada } from './retrospectiva'
@@ -203,6 +205,9 @@ interface DB {
   /** Trilha de vídeos (migração 036) — ausente em bancos demo antigos. */
   trilhaPassos?: PassoTrilha[]
   trilhaAulasSemVideo?: AulaSemVideo[]
+  /** Planejamento do semestre (migração 052) — ausente em bancos demo antigos. */
+  planejamentos?: Planejamento[]
+  planejamentoItens?: ItemPlano[]
   trilhaLiberacoes?: Array<{ user_id: string; passo_id: string; criado_em: string; custo?: number }>
   trilhaRegras?: RegrasTrilha
   /** Nível de acesso de quem está sem turma (migração 040); sem entrada = Iniciante. */
@@ -2510,6 +2515,66 @@ export class DemoApi implements ForroApi {
 
   async removerAulaSemVideo(id: string) {
     this.db.trilhaAulasSemVideo = (this.db.trilhaAulasSemVideo ?? []).filter((a) => a.id !== id)
+    this.persist()
+  }
+
+  async listPlanejamentos(): Promise<Planejamento[]> {
+    if (!this.db.planejamentos) {
+      const { plano, itens } = planejamentoDemo(new Date())
+      this.db.planejamentos = [plano]
+      this.db.planejamentoItens = itens
+      this.persist()
+    }
+    return [...this.db.planejamentos].sort((a, b) => a.inicio.localeCompare(b.inicio))
+  }
+
+  async listItensPlano(planejamentoId: string): Promise<ItemPlano[]> {
+    return (this.db.planejamentoItens ?? []).filter((i) => i.planejamento_id === planejamentoId)
+  }
+
+  async criarPlanejamento(p: Omit<Planejamento, 'id'>, itens: ItemSolto[]): Promise<string> {
+    const planos = (this.db.planejamentos ??= [])
+    const nome = p.nome.trim()
+    if (planos.some((x) => x.nome === nome)) throw new Error('Já existe um planejamento com esse nome')
+    const id = uuid()
+    planos.push({ ...p, nome, id })
+    const lista = (this.db.planejamentoItens ??= [])
+    lista.push(...itens.map((i) => ({ ...i, id: uuid(), planejamento_id: id }) as ItemPlano))
+    this.persist()
+    return id
+  }
+
+  async salvarPlanejamento(p: Planejamento) {
+    const planos = this.db.planejamentos ?? []
+    const nome = p.nome.trim()
+    if (planos.some((x) => x.nome === nome && x.id !== p.id))
+      throw new Error('Já existe um planejamento com esse nome')
+    this.db.planejamentos = planos.map((x) => (x.id === p.id ? { ...p, nome } : x))
+    this.persist()
+  }
+
+  async removerPlanejamento(id: string) {
+    this.db.planejamentos = (this.db.planejamentos ?? []).filter((p) => p.id !== id)
+    this.db.planejamentoItens = (this.db.planejamentoItens ?? []).filter((i) => i.planejamento_id !== id)
+    this.persist()
+  }
+
+  async salvarItemPlano(item: ItemPlanoInput) {
+    const lista = (this.db.planejamentoItens ??= [])
+    if (item.id) {
+      const i = lista.findIndex((x) => x.id === item.id)
+      if (i < 0) throw new Error('Esse item não existe mais')
+      lista[i] = item as ItemPlano
+    } else {
+      lista.push({ ...item, id: uuid() } as ItemPlano)
+    }
+    this.persist()
+  }
+
+  async removerItemPlano(id: string) {
+    this.db.planejamentoItens = (this.db.planejamentoItens ?? []).filter(
+      (i) => i.id !== id && !('turma_id' in i.dados && i.dados.turma_id === id),
+    )
     this.persist()
   }
 

@@ -3,7 +3,7 @@ import { Cabecalho, CartaoAtalho } from '../../components/ui'
 import { usePainel } from './contexto'
 
 /**
- * Entrada do painel no celular: cinco áreas, cada uma com o que tem
+ * Entrada do painel no celular: oito áreas, cada uma com o que tem
  * dentro escrito por extenso — quem abre o painel uma vez por semana
  * não precisa lembrar onde ficava cada coisa.
  */
@@ -27,6 +27,13 @@ export function PainelHome() {
           titulo="Agenda"
           descricao="Aulas e eventos · cronograma das turmas · desafios"
           onClick={() => navigate('/organizador/agenda')}
+        />
+        <CartaoAtalho
+          icone="camadas"
+          cor="#CBE288"
+          titulo="Planejamento"
+          descricao="Semestre inteiro: semanas · calendário · turmas e aulas · nivelamento"
+          onClick={() => navigate('/organizador/planejamento')}
         />
         <CartaoAtalho
           icone="play"
