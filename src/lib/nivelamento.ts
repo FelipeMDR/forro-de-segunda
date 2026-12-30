@@ -67,11 +67,16 @@ export interface FichaAvaliada extends MembroBanca {
   observacao: string | null
 }
 
+/** Um exame por vez: o próximo só começa quando a mesa encerra o de agora. */
+export type Etapa = 'depois' | 'agora' | 'acabou'
+
+/** As listas de exames vêm sempre na ordem do dia. */
 export interface ExameResumo {
   id: string
   nivel: NivelExame
   hora: string
   banca: TipoBanca
+  etapa: Etapa
 }
 
 /** O nivelamento como cada pessoa vê: as datas e a própria situação. */
@@ -155,6 +160,8 @@ export interface MinhasFichas {
   resultado_em: string | null
   /** false = em pausa, fora do sorteio. */
   disponivel: boolean
+  /** O exame que está valendo, mesmo que não seja um dos meus. */
+  agora: NivelExame | null
   exames: ExameQueAvalio[]
   avaliacoes: Avaliacao[]
 }
@@ -195,7 +202,7 @@ export interface NivelamentoInput {
   inscricoes_de: string
   inscricoes_ate: string
   /** `ficha` nula = mantém a que já está no exame. */
-  exames: Array<Omit<ExameResumo, 'id'> & { ficha: FichaModelo | null }>
+  exames: Array<Omit<ExameResumo, 'id' | 'etapa'> & { ficha: FichaModelo | null }>
 }
 
 // ------------------------------------------------------------------ Ficha
@@ -273,27 +280,31 @@ export function podeSomarNivel(ja: NivelExame[], novo: NivelExame): boolean {
 /** O que a pessoa precisa saber agora, em uma coisa só. */
 export type SituacaoAluno =
   | {
-      tipo: 'resultado' | 'vez' | 'fila' | 'chegar' | 'inscrito' | 'ausente' | 'avaliado'
+      tipo: 'resultado' | 'vez' | 'fila' | 'chegar' | 'inscrito' | 'ausente' | 'acabou' | 'avaliado'
       inscricao: MinhaInscricao
     }
   | { tipo: 'abertas' | 'nada' }
 
 export function situacaoDoAluno(n: Nivelamento, hoje: string): SituacaoAluno {
-  const com = (s: SituacaoInscricao) => n.inscricoes.find((i) => i.situacao === s)
+  // Inscrito em dois níveis: interessa o que vem antes no dia e ainda não acabou
+  const ordem = (i: MinhaInscricao) => n.exames.findIndex((e) => e.id === i.exame_id)
+  const minhas = [...n.inscricoes].sort((a, b) => ordem(a) - ordem(b))
+  const acabou = (i: MinhaInscricao) => n.exames[ordem(i)]?.etapa === 'acabou'
+  const com = (s: SituacaoInscricao) => minhas.find((i) => i.situacao === s)
   if (n.resultado_em) {
     const inscricao = com('avaliado')
     return inscricao ? { tipo: 'resultado', inscricao } : { tipo: 'nada' }
   }
   const chamado = com('chamado')
   if (chamado) return { tipo: 'vez', inscricao: chamado }
-  const [fila] = n.inscricoes
-    .filter((i) => i.situacao === 'na_fila')
-    .sort((a, b) => (a.na_frente ?? 0) - (b.na_frente ?? 0))
+  const fila = minhas.find((i) => i.situacao === 'na_fila' && !acabou(i))
   if (fila) return { tipo: 'fila', inscricao: fila }
-  const inscrito = com('inscrito')
+  const inscrito = minhas.find((i) => i.situacao === 'inscrito' && !acabou(i))
   if (inscrito && hoje <= n.data) return { tipo: hoje === n.data ? 'chegar' : 'inscrito', inscricao: inscrito }
   const ausente = com('ausente')
   if (ausente && hoje === n.data) return { tipo: 'ausente', inscricao: ausente }
+  const perdeu = minhas.find((i) => ['inscrito', 'na_fila'].includes(i.situacao) && acabou(i))
+  if (perdeu && hoje === n.data) return { tipo: 'acabou', inscricao: perdeu }
   const avaliado = com('avaliado')
   if (avaliado) return { tipo: 'avaliado', inscricao: avaliado }
   return { tipo: n.inscricoes.length === 0 && inscricoesAbertas(n, hoje) ? 'abertas' : 'nada' }

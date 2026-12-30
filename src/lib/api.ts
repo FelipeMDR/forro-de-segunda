@@ -533,6 +533,8 @@ export interface ForroApi {
     enviar: boolean,
   ): Promise<void>
   decidirNivelamento(inscricaoId: string, veredito: Veredito): Promise<void>
+  /** Mesa: acaba um exame e o próximo começa; false reabre. */
+  encerrarExame(exameId: string, encerrar: boolean): Promise<void>
   /** Examinador: entra no sorteio ou faz uma pausa. */
   disponivelNivelamento(id: string, disponivel: boolean): Promise<void>
   /** Organização: cria (sem `id`) ou atualiza. Devolve o id. */

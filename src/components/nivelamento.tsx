@@ -7,9 +7,9 @@ import {
   defExame,
   FUNCAO_BANCA,
   nomeExame,
+  type ExameResumo,
   type MembroBanca,
   type Nivelamento,
-  type NivelExame,
   type Nota,
   type SituacaoAluno,
 } from '../lib/nivelamento'
@@ -70,8 +70,10 @@ interface Cartaz {
   botao?: { icone?: NomeIcone; rotulo: string; para: string }
 }
 
-function cartazDe(n: Nivelamento, s: SituacaoAluno, nivel: NivelExame | null, hoje: string): Cartaz | null {
-  const exame = nivel ? nomeExame(nivel) : ''
+const naFrente = (f: number) => (f === 1 ? '1 pessoa na sua frente' : `${f} pessoas na sua frente`)
+
+function cartazDe(n: Nivelamento, s: SituacaoAluno, meu: ExameResumo | undefined, hoje: string): Cartaz | null {
+  const exame = meu ? nomeExame(meu.nivel) : ''
   switch (s.tipo) {
     case 'nada':
       return null
@@ -97,15 +99,28 @@ function cartazDe(n: Nivelamento, s: SituacaoAluno, nivel: NivelExame | null, ho
         cor: 'bg-brasa-500',
         rotulo: 'O nivelamento é hoje',
         titulo: 'Chegou? Entre na fila',
-        texto: `Tire sua foto do dia e você entra na fila do ${exame}.`,
+        texto: `Tire sua foto do dia e você entra na fila do ${exame}.${
+          meu!.etapa === 'depois' && meu!.hora ? ` Ele está previsto para ${meu!.hora}.` : ''
+        }`,
         botao: { icone: 'camera', rotulo: 'Fazer check-in', para: '/checkin?passo=camera' },
       }
     case 'fila': {
       const f = s.inscricao.na_frente ?? 0
+      const rotulo = `Na fila · ${defExame(meu!.nivel).curto}`
+      const agora = n.exames.find((e) => e.etapa === 'agora')
+      if (meu!.etapa === 'depois' && agora)
+        return {
+          cor: 'bg-azul-500',
+          rotulo,
+          titulo: 'Seu exame ainda não começou',
+          texto: `Agora é o ${nomeExame(agora.nivel)}. O seu vem depois${
+            meu!.hora ? `, previsto para ${meu!.hora}` : ''
+          }${f === 0 ? ', e você é o primeiro da fila' : `, com ${naFrente(f)}`}.`,
+        }
       return {
         cor: 'bg-azul-500',
-        rotulo: `Na fila · ${defExame(nivel!).curto}`,
-        titulo: f === 0 ? 'Você é o próximo' : f === 1 ? '1 pessoa na sua frente' : `${f} pessoas na sua frente`,
+        rotulo,
+        titulo: f === 0 ? 'Você é o próximo' : naFrente(f),
         texto: 'Fique por perto: a chamada é no microfone, e o app também avisa aqui.',
       }
     }
@@ -122,6 +137,12 @@ function cartazDe(n: Nivelamento, s: SituacaoAluno, nivel: NivelExame | null, ho
         rotulo: 'Nivelamento',
         titulo: 'Chamaram você e não te acharam',
         texto: 'Se você está aqui, fale com a mesa para voltar para a fila.',
+      }
+    case 'acabou':
+      return {
+        rotulo: 'Nivelamento',
+        titulo: 'Esse exame já acabou',
+        texto: `O ${exame} foi encerrado. Se você está aqui e não foi avaliado(a), fale com a mesa.`,
       }
     case 'avaliado':
       return {
@@ -154,11 +175,8 @@ export function CartazNivelamento({
   naTelaHoje?: boolean
 }) {
   const navigate = useNavigate()
-  const nivel =
-    'inscricao' in situacao
-      ? (n.exames.find((e) => e.id === situacao.inscricao.exame_id)?.nivel ?? null)
-      : null
-  const c = cartazDe(n, situacao, nivel, toISODate(new Date()))
+  const meu = 'inscricao' in situacao ? n.exames.find((e) => e.id === situacao.inscricao.exame_id) : undefined
+  const c = cartazDe(n, situacao, meu, toISODate(new Date()))
   if (!c) return null
   // Na própria tela, o botão que só traria até aqui não faz sentido
   const botao = c.botao && (naTelaHoje || c.botao.para !== '/nivelamento') ? c.botao : undefined

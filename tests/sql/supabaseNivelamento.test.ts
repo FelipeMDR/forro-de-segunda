@@ -93,12 +93,20 @@ it('o dia inteiro pela SupabaseApi, da criação ao resultado', async () => {
   await api.moverNaFila(chamada, 'chegou')
   expect(await api.chamarNivelamento(exame.id, chamada)).toBe(chamada)
 
+  await api.moverNaFila(chamada, 'voltar')
+  await api.encerrarExame(exame.id, true)
+  expect((await api.listNivelamentos())[0].exames).toMatchObject([{ etapa: 'acabou' }])
+  await expect(api.chamarNivelamento(exame.id)).rejects.toThrow('já acabou')
+  await api.encerrarExame(exame.id, false)
+  await api.chamarNivelamento(exame.id, chamada)
+
   quem = IDS.prof
   await api.disponivelNivelamento(id, false)
   await api.salvarFichaNivelamento(chamada, { c1: 3 }, 'Boa', true)
   await api.decidirNivelamento(chamada, 'aprovado')
   expect(await api.minhasFichasNivelamento(id)).toMatchObject({
     disponivel: false,
+    agora: 'ini1',
     exames: [{ parceiro: { nome: 'Rita', disponivel: true }, sem_dupla: false }],
     avaliacoes: [{ veredito: 'aprovado', fichas: [{ notas: { c1: 3 } }, { notas: { c1: 3 } }] }],
   })

@@ -11,6 +11,7 @@ import {
   BotaoSuave,
   Cabecalho,
   ChipEscolha,
+  Confirmar,
   Etiqueta,
   Folha,
   LinhaPessoa,
@@ -50,7 +51,9 @@ export function MesaPage() {
   const toast = useToast()
   const [fila, setFila] = useLembrado<FilaNivelamento | null>(`nivelamento:fila:${id}`, null)
   const [erro, setErro] = useState<string | null>(null)
+  /** A aba escolhida; null = acompanha o exame que está valendo. */
   const [exameId, setExameId] = useLembrado<string | null>(`nivelamento:exame:${id}`, null)
+  const [encerrando, setEncerrando] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   /** Quem acabou de ser chamado: fica em letra grande para ler no microfone. */
   const [anuncio, setAnuncio] = useState<{ id: string; escolhido: boolean } | null>(null)
@@ -82,7 +85,9 @@ export function MesaPage() {
       </Tela>
     )
 
-  const exame = fila.exames.find((e) => e.id === exameId) ?? fila.exames[0]
+  const agora = fila.exames.find((e) => e.etapa === 'agora')
+  const exame = fila.exames.find((e) => e.id === exameId) ?? agora ?? fila.exames[0]
+  const proximo = fila.exames.find((e) => e.etapa === 'depois')
   const com = (s: SituacaoInscricao) => exame.inscricoes.filter((i) => i.situacao === s)
   const naFila = com('na_fila')
   const chamados = com('chamado')
@@ -129,12 +134,33 @@ export function MesaPage() {
       .then(setPessoas)
       .catch((e) => toast((e as Error).message, 'erro'))
 
+  const encerrar = (sim: boolean) =>
+    fazer(
+      async () => {
+        setEncerrando(false)
+        await api.encerrarExame(exame.id, sim)
+        setExameId(null)
+      },
+      sim
+        ? proximo
+          ? `Agora é o ${nomeExame(proximo.nivel)}`
+          : 'Todos os exames acabaram'
+        : `${nomeExame(exame.nivel)} reaberto`,
+    )
+  /** Quem ficaria para trás se o exame acabasse agora. */
+  const faltando = [
+    [naFila.length, 'na fila'],
+    [com('inscrito').length, 'que ainda não chegou', 'que ainda não chegaram'],
+  ].flatMap(([n, uma, varias]) =>
+    n ? [`${n} ${n === 1 ? 'pessoa' : 'pessoas'} ${n === 1 ? uma : (varias ?? uma)}`] : [],
+  )
+
   const primeiro = (i: { nome: string }) => i.nome.split(' ')[0]
   const acoes = !menu
     ? []
     : menu.situacao === 'na_fila'
       ? [
-          { rotulo: 'Chamar agora', onClick: () => void chamar(menu.id) },
+          ...(exame.etapa === 'agora' ? [{ rotulo: 'Chamar agora', onClick: () => void chamar(menu.id) }] : []),
           {
             rotulo: 'Não apareceu',
             perigo: true,
@@ -198,13 +224,33 @@ export function MesaPage() {
             }
           })}
           valor={exame.id}
-          onChange={setExameId}
+          onChange={(v) => setExameId(v === agora?.id ? null : v)}
         />
 
         {fila.resultado_em ? (
           <p className="px-1 text-[15px] leading-relaxed text-ink2">
             O resultado já foi liberado, então a fila está fechada.
           </p>
+        ) : exame.etapa === 'depois' ? (
+          <div className="flex flex-col gap-1 rounded-[26px] border border-linha bg-sf p-5">
+            <span className="text-[21px] font-extrabold leading-tight">Ainda não começou</span>
+            <span className="text-[15px] leading-snug text-ink2">
+              A chamada abre quando o {agora && nomeExame(agora.nivel)} acabar
+              {exame.hora && `, prevista para ${exame.hora}`}. Quem já fez o check-in espera aqui.
+            </span>
+          </div>
+        ) : exame.etapa === 'acabou' ? (
+          <div className="flex flex-col gap-3 rounded-[26px] border border-linha bg-sf p-5">
+            <div className="flex flex-col gap-1">
+              <span className="text-[21px] font-extrabold leading-tight">Este exame acabou</span>
+              <span className="text-[15px] leading-snug text-ink2">
+                Alguém chegou atrasado? Reabra para chamar, e depois encerre de novo.
+              </span>
+            </div>
+            <BotaoSuave disabled={ocupado} onClick={() => void encerrar(false)}>
+              Reabrir este exame
+            </BotaoSuave>
+          </div>
         ) : (
           <div className="flex flex-col gap-2.5">
             <BotaoAcao bloco disabled={ocupado || naFila.length === 0} onClick={() => void chamar()}>
@@ -216,6 +262,9 @@ export function MesaPage() {
                 ? `Este exame ainda não tem ${varias}`
                 : `${livres} de ${bancas.length} ${bancas.length === 1 ? `${uma} livre` : `${varias} livres`}`}
             </span>
+            <BotaoSuave bloco disabled={ocupado || chamados.length > 0} onClick={() => setEncerrando(true)}>
+              {proximo ? `Encerrar e começar o ${defExame(proximo.nivel).de}` : 'Encerrar este exame'}
+            </BotaoSuave>
           </div>
         )}
 
@@ -240,7 +289,7 @@ export function MesaPage() {
         {lista('Não apareceu', com('ausente'), (i) => `${i.papel_danca} · toque se voltou`)}
         {lista('Ainda não chegou', com('inscrito'), (i) => i.papel_danca)}
 
-        {!fila.resultado_em && (
+        {!fila.resultado_em && exame.etapa !== 'acabou' && (
           <BotaoSuave bloco onClick={() => void abrirPessoas()}>
             <Icone nome="mais" />
             Inscrever alguém neste exame
@@ -335,6 +384,22 @@ export function MesaPage() {
           </div>
         )}
       </Folha>
+
+      <Confirmar
+        aberto={encerrando}
+        titulo={`Encerrar o ${nomeExame(exame.nivel)}?`}
+        texto={[
+          faltando.length > 0 && `Ainda tem ${faltando.join(' e ')}.`,
+          proximo ? `Em seguida começa o ${nomeExame(proximo.nivel)}.` : 'É o último exame do dia.',
+          'Dá para reabrir se alguém chegar atrasado.',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        ok="Encerrar"
+        ocupado={ocupado}
+        onOk={() => void encerrar(true)}
+        onVoltar={() => setEncerrando(false)}
+      />
 
       <MenuAcoes aberto={menu !== null} onFechar={() => setMenu(null)} acoes={acoes} />
 

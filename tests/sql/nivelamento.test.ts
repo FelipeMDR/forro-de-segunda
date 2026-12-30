@@ -95,8 +95,17 @@ describe('dia do nivelamento', () => {
         [id],
       )
     ).rows
-  const chamar = (nivel: string, id: string | null = null, uid: string = IDS.org) =>
-    rpc<string>(uid, 'nivelamento_chamar', [exame[nivel], id])
+  /** Pula o dia até a vez deste exame: só um vale por vez. */
+  const valendo = (nivel: string) =>
+    db.query(
+      `update nivelamento_exames e
+       set encerrado_em = case when nivelamento_ordem(e.nivel) < nivelamento_ordem($1) then now() end`,
+      [nivel],
+    )
+  const chamar = async (nivel: string, id: string | null = null, uid: string = IDS.org) => {
+    await valendo(nivel)
+    return rpc<string>(uid, 'nivelamento_chamar', [exame[nivel], id])
+  }
 
   beforeEach(async () => {
     db = await bancoComMigracao()
@@ -248,18 +257,18 @@ describe('dia do nivelamento', () => {
       expect(await linha(bia)).toMatchObject({ situacao: 'na_fila' })
     })
 
-    it('ninguém é sorteado para si, em pausa, nem em duas avaliações ao mesmo tempo', async () => {
+    it('ninguém é sorteado para si, nem em duas avaliações ao mesmo tempo', async () => {
       await dupla('ini1', IDS.prof, IDS.prof2)
-      await examinador('ini2', IDS.prof, [COND, CONDZ])
-      await inscrever(IDS.a, 'ini1', COND)
-      await inscrever(IDS.b, 'ini2', COND)
-      await inscrever(IDS.prof2, 'ini2', COND)
-      for (const u of [IDS.a, IDS.b, IDS.prof2]) await foto(u)
-      await rpc(IDS.prof, 'nivelamento_disponivel', [niv, false])
+      const dele = await inscrever(IDS.prof2, 'ini1', COND)
+      const ana = await inscrever(IDS.a, 'ini1', COND)
+      const bia = await inscrever(IDS.b, 'ini1', COND)
+      for (const u of [IDS.prof2, IDS.a, IDS.b]) await foto(u)
+      expect(await chamar('ini1')).toBe(ana)
       await expect(chamar('ini1')).rejects.toThrow('Nenhuma banca livre')
-      await rpc(IDS.prof, 'nivelamento_disponivel', [niv, true])
-      await chamar('ini1')
-      await expect(chamar('ini2')).rejects.toThrow('Nenhuma banca livre')
+      await dupla('ini1', PROF3, PROF4)
+      // Rita está avaliando a Ana: a vez dela espera, e a Bia vai com a outra dupla
+      expect(await chamar('ini1')).toBe(bia)
+      expect(await linha(dele)).toMatchObject({ situacao: 'na_fila' })
     })
 
     it('exame final: todo mundo livre entra na banca, um dançando', async () => {
@@ -290,6 +299,81 @@ describe('dia do nivelamento', () => {
       expect(daMesa.exames[1].inscricoes[0]).toMatchObject({ situacao: 'avaliado', veredito: null })
       expect(daOrg.exames[1].inscricoes[0].veredito).toBe('aprovado')
       await expect(rpc(MESA, 'nivelamento_liberar', [niv, true])).rejects.toThrow('Só a organização')
+    })
+  })
+
+  describe('um exame por vez', () => {
+    type Exames = { exames: Array<{ nivel: string; etapa: string }> }
+    const etapas = async (uid = IDS.org) =>
+      Object.fromEntries((await rpc<Exames>(uid, 'nivelamento_fila', [niv])).exames.map((e) => [e.nivel, e.etapa]))
+    const encerrar = (nivel: string, sim = true, uid = IDS.org) =>
+      rpc(uid, 'nivelamento_encerrar', [exame[nivel], sim])
+    const chama = (nivel: string) => rpc<string>(IDS.org, 'nivelamento_chamar', [exame[nivel], null])
+
+    it('o próximo só começa quando a mesa encerra o anterior', async () => {
+      await dupla('ini1', IDS.prof, IDS.prof2)
+      await examinador('ini2', IDS.prof, [CONDZ])
+      const ana = await inscrever(IDS.a, 'ini1', COND)
+      const bia = await inscrever(IDS.b, 'ini2', COND)
+      await foto(IDS.b) // chegou cedo: já fica na fila do exame que vem depois
+      await foto(IDS.a)
+      expect(await etapas()).toEqual({ ini1: 'agora', ini2: 'depois', inter: 'depois', av: 'depois' })
+      await expect(chama('ini2')).rejects.toThrow('anterior ainda não acabou')
+      await expect(encerrar('ini2')).rejects.toThrow('ainda não começou')
+      await expect(encerrar('ini1', true, IDS.a)).rejects.toThrow('Só a mesa')
+
+      expect(await chama('ini1')).toBe(ana)
+      await expect(encerrar('ini1')).rejects.toThrow('sendo avaliada')
+      await rpc(IDS.org, 'nivelamento_mover', [ana, 'ausente'])
+      await encerrar('ini1')
+      await encerrar('ini1') // duas pessoas da mesa tocaram juntas: não pula o seguinte
+      expect(await etapas()).toEqual({ ini1: 'acabou', ini2: 'agora', inter: 'depois', av: 'depois' })
+      expect(await chama('ini2')).toBe(bia)
+    })
+
+    it('exame encerrado não chama nem inscreve; reaberto, volta a ser o da vez', async () => {
+      await dupla('ini1', IDS.prof, IDS.prof2)
+      await examinador('ini2', IDS.prof, [CONDZ])
+      const ana = await inscrever(IDS.a, 'ini1', COND)
+      const bia = await inscrever(IDS.b, 'ini2', COND)
+      await foto(IDS.b)
+      await encerrar('ini1')
+      await foto(IDS.a) // atrasada: a mesa vê que ela chegou, mas precisa reabrir
+      expect(await linha(ana)).toMatchObject({ situacao: 'na_fila' })
+      await expect(chama('ini1')).rejects.toThrow('já acabou')
+      await expect(inscrever(IDS.c, 'ini1', COND)).rejects.toThrow('já acabou')
+      await expect(rpc(IDS.org, 'nivelamento_adicionar', [exame.ini1, IDS.c, COND])).rejects.toThrow('já acabou')
+
+      await chama('ini2')
+      await expect(encerrar('ini1', false)).rejects.toThrow('sendo avaliada')
+      await rpc(IDS.org, 'nivelamento_mover', [bia, 'voltar'])
+      await encerrar('ini1', false)
+      expect(await etapas()).toMatchObject({ ini1: 'agora', ini2: 'depois' })
+      expect(await chama('ini1')).toBe(ana)
+    })
+
+    it('segue os horários quando todos têm; senão, os níveis', async () => {
+      const com = (horas: Record<string, string>) =>
+        salvar({ id: niv }, Object.entries(horas).map(([nivel, hora]) => ({ nivel, hora, banca: 'um', ficha: null })))
+      const ordem = async () => (await rpc<Exames>(IDS.org, 'nivelamento_fila', [niv])).exames.map((e) => e.nivel)
+      await com({ ini1: '14:00', ini2: '09:00', inter: '15:00', av: '11:00' })
+      expect(await ordem()).toEqual(['ini2', 'av', 'ini1', 'inter'])
+      expect(await etapas()).toMatchObject({ ini2: 'agora', ini1: 'depois' })
+      await com({ ini1: '14:00', ini2: '09:00', inter: '', av: '11:00' })
+      expect(await ordem()).toEqual(['ini1', 'ini2', 'inter', 'av'])
+    })
+
+    it('aluno e examinador sabem qual é o de agora', async () => {
+      await dupla('ini2', IDS.prof, IDS.prof2)
+      await inscrever(IDS.a, 'ini2', COND)
+      const [visto] = await rpc<Exames[]>(IDS.a, 'nivelamentos_ver')
+      expect(visto.exames.slice(0, 2)).toMatchObject([{ etapa: 'agora' }, { nivel: 'ini2', etapa: 'depois' }])
+      expect(await rpc(IDS.prof, 'nivelamento_minhas_fichas', [niv])).toMatchObject({
+        agora: 'ini1', exames: [{ nivel: 'ini2', etapa: 'depois' }],
+      })
+      await expect(rpc(IDS.a, 'nivelamento_etapas', [niv])).rejects.toThrow('permission denied')
+      for (const nivel of ['ini1', 'ini2', 'inter', 'av']) await encerrar(nivel)
+      expect(await rpc(IDS.prof, 'nivelamento_minhas_fichas', [niv])).toMatchObject({ agora: null })
     })
   })
 

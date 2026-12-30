@@ -194,6 +194,10 @@ export function FormNivelamentoPage() {
 
           <section className="flex flex-col gap-2.5">
             <RotuloSecao>Exames do dia</RotuloSecao>
+            <Dica>
+              É um exame por vez, na ordem dos horários (sem horário, na ordem dos níveis). O próximo só começa quando a
+              mesa encerra o anterior.
+            </Dica>
             {EXAMES.map(({ nivel }) => {
               const ficha = fichas.get(nivel)
               const e = exames[nivel]

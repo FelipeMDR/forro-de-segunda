@@ -7,6 +7,7 @@ import {
   podeSomarNivel,
   semDecisao,
   type AcaoFila,
+  type Etapa,
   type ExameResumo,
   type FichaModelo,
   type FilaNivelamento,
@@ -40,7 +41,7 @@ export interface EstadoNivelamento {
   nivelamentos: Array<
     Pick<Nivelamento, 'id' | 'nome' | 'data' | 'inscricoes_de' | 'inscricoes_ate' | 'resultado_em'> & { mesa: string[] }
   >
-  exames: Array<ExameResumo & { nivelamento_id: string; ficha: FichaModelo }>
+  exames: Array<Omit<ExameResumo, 'etapa'> & { nivelamento_id: string; ficha: FichaModelo; encerrado: boolean }>
   examinadores: Array<{
     exame_id: string
     user_id: string
@@ -96,7 +97,7 @@ export function semearNivelamento(
   }
   const exame = (nivelamento_id: string, nivel: NivelExame, hora: string, banca: TipoBanca) => {
     const id = novoId()
-    e.exames.push({ id, nivelamento_id, nivel, hora, banca, ficha: fichaDoPlano(itens, nivel)! })
+    e.exames.push({ id, nivelamento_id, nivel, hora, banca, ficha: fichaDoPlano(itens, nivel)!, encerrado: false })
     return id
   }
   const inscrito = (
@@ -198,10 +199,17 @@ export class NivelamentoDemo {
     const exame = this.exame(i.exame_id)
     return { i, exame, evento: this.evento(exame.nivelamento_id) }
   }
+  /** Na ordem do dia, como `nivelamento_etapas`: pela hora, se todos têm; senão, pelo nível. */
   private examesDe(nivelamentoId: string) {
-    return this.e.exames
-      .filter((x) => x.nivelamento_id === nivelamentoId)
-      .sort((a, b) => ordemExame(a.nivel) - ordemExame(b.nivel))
+    const exames = this.e.exames.filter((x) => x.nivelamento_id === nivelamentoId)
+    const porHora = exames.every((x) => x.hora)
+    return exames.sort(
+      (a, b) => (porHora ? a.hora.localeCompare(b.hora) : 0) || ordemExame(a.nivel) - ordemExame(b.nivel),
+    )
+  }
+  private etapa(exame: EstadoNivelamento['exames'][number]): Etapa {
+    if (exame.encerrado) return 'acabou'
+    return this.examesDe(exame.nivelamento_id).find((x) => !x.encerrado) === exame ? 'agora' : 'depois'
   }
   private fichasDe(inscricaoId: string) {
     return this.e.fichas.filter((f) => f.inscricao_id === inscricaoId)
@@ -264,7 +272,7 @@ export class NivelamentoDemo {
           ...n,
           sou_mesa: this.ehMesa(n.id),
           examino: this.e.examinadores.some((x) => x.user_id === uid && exames.some((y) => y.id === x.exame_id)),
-          exames: exames.map(({ id, nivel, hora, banca }) => ({ id, nivel, hora, banca })),
+          exames: exames.map((x) => ({ id: x.id, nivel: x.nivel, hora: x.hora, banca: x.banca, etapa: this.etapa(x) })),
           inscricoes: exames.flatMap((x) =>
             this.e.inscricoes
               .filter((i) => i.exame_id === x.id && i.user_id === uid)
@@ -284,6 +292,7 @@ export class NivelamentoDemo {
     const exame = this.exame(exameId)
     const n = this.evento(exame.nivelamento_id)
     if (!inscricoesAbertas(n, this.hoje)) throw new Error('As inscrições não estão abertas')
+    if (exame.encerrado) throw new Error('Esse exame já acabou. Fale com a mesa.')
     const minhas = this.examesDe(n.id).flatMap((x) =>
       this.e.inscricoes.filter((i) => i.exame_id === x.id && i.user_id === uid).map((i) => ({ i, nivel: x.nivel })),
     )
@@ -332,7 +341,7 @@ export class NivelamentoDemo {
       ...n,
       mesa: mesa.map((u) => this.pessoa(u)),
       exames: this.examesDe(id).map((x) => ({
-        id: x.id, nivel: x.nivel, hora: x.hora, banca: x.banca,
+        id: x.id, nivel: x.nivel, hora: x.hora, banca: x.banca, etapa: this.etapa(x),
         conceitos: x.ficha.conceitos.length,
         examinadores: this.e.examinadores
           .filter((y) => y.exame_id === x.id)
@@ -361,6 +370,8 @@ export class NivelamentoDemo {
     const exame = this.exame(exameId)
     const n = this.evento(exame.nivelamento_id)
     this.exigeMesa(n)
+    if (this.etapa(exame) === 'depois') throw new Error('O exame anterior ainda não acabou')
+    if (exame.encerrado) throw new Error('Esse exame já acabou. Reabra para chamar mais alguém.')
     const fila = this.filaDe(exameId).filter(
       (i) => (!inscricaoId || i.id === inscricaoId) && !this.ocupado(i.user_id, n.id),
     )
@@ -423,11 +434,24 @@ export class NivelamentoDemo {
   }
 
   adicionar(exameId: string, userId: string, papel: PapelDanca) {
-    const n = this.evento(this.exame(exameId).nivelamento_id)
+    const exame = this.exame(exameId)
+    const n = this.evento(exame.nivelamento_id)
     this.exigeMesa(n)
+    if (exame.encerrado) throw new Error('Esse exame já acabou. Reabra para inscrever mais alguém.')
     if (this.e.inscricoes.some((i) => i.exame_id === exameId && i.user_id === userId))
       throw new Error('Essa pessoa já está nesse exame')
     this.novaInscricao(exameId, userId, papel, n.data === this.hoje)
+  }
+
+  encerrar(exameId: string, sim: boolean) {
+    const exame = this.exame(exameId)
+    this.exigeMesa(this.evento(exame.nivelamento_id))
+    this.avancarFicticios()
+    const doDia = this.examesDe(exame.nivelamento_id).map((x) => x.id)
+    if (this.e.inscricoes.some((i) => i.situacao === 'chamado' && doDia.includes(i.exame_id)))
+      throw new Error('Ainda tem gente sendo avaliada. Espere terminar.')
+    if (sim && this.etapa(exame) === 'depois') throw new Error('Esse exame ainda não começou')
+    exame.encerrado = sim
   }
 
   minhasFichas(id: string): MinhasFichas {
@@ -442,13 +466,14 @@ export class NivelamentoDemo {
     return {
       nome: n.nome, data: n.data, resultado_em: n.resultado_em,
       disponivel: grupos.some((g) => g.disponivel && exames.some((x) => x.id === g.exame_id)),
-      exames: exames.map(({ nivelamento_id: _n, ...x }) => {
+      agora: this.examesDe(id).find((x) => !x.encerrado)?.nivel ?? null,
+      exames: exames.map((x) => {
         const eu = x.banca === 'dupla' ? grupos.find((g) => g.exame_id === x.id) : undefined
         const par =
           eu?.dupla &&
           this.e.examinadores.find((y) => y.exame_id === x.id && y.dupla === eu.dupla && y.user_id !== uid)
         return {
-          ...x,
+          id: x.id, nivel: x.nivel, hora: x.hora, banca: x.banca, etapa: this.etapa(x), ficha: x.ficha,
           parceiro: par ? { ...this.pessoa(par.user_id), disponivel: par.disponivel } : null,
           sem_dupla: Boolean(eu && !par),
         }
@@ -522,7 +547,7 @@ export class NivelamentoDemo {
     for (const { ficha, ...x } of exames) {
       const atual = this.examesDe(id).find((y) => y.nivel === x.nivel)
       if (!atual) {
-        this.e.exames.push({ ...x, id: novoId(), nivelamento_id: id, ficha: ficha! })
+        this.e.exames.push({ ...x, id: novoId(), nivelamento_id: id, ficha: ficha!, encerrado: false })
         continue
       }
       const avaliando = this.e.fichas.some((f) => this.inscricao(f.inscricao_id).exame === atual)

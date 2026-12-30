@@ -2593,6 +2593,9 @@ export class DemoApi implements ForroApi {
   disponivelNivelamento(id: string, disponivel: boolean) {
     return this.nivelamento((n) => n.disponivel(id, disponivel))
   }
+  encerrarExame(exameId: string, encerrar: boolean) {
+    return this.nivelamento((n) => n.encerrar(exameId, encerrar))
+  }
   salvarNivelamento(dados: NivelamentoInput) {
     return this.nivelamento((n) => n.salvar(dados))
   }

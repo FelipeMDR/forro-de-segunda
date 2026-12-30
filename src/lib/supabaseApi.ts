@@ -2690,6 +2690,10 @@ export class SupabaseApi implements ForroApi {
     await this.nivelamento('nivelamento_disponivel', { p_nivelamento: id, p_sim: disponivel })
   }
 
+  async encerrarExame(exameId: string, encerrar: boolean) {
+    await this.nivelamento('nivelamento_encerrar', { p_exame: exameId, p_sim: encerrar })
+  }
+
   async salvarNivelamento(n: NivelamentoInput) {
     return this.nivelamento<string>('nivelamento_salvar', { p: n })
   }

@@ -14,6 +14,8 @@
 -- CHECK-IN: um gatilho em `checkins` põe na fila quem está inscrito num
 -- nivelamento daquele dia. É a mesma foto que vai para o feed.
 --
+-- UM EXAME POR VEZ: o próximo só começa quando a mesa encerra o anterior.
+--
 -- `ficha` é uma CÓPIA dos conceitos do planejamento (migração 052): o
 -- examinador precisa ler, e ele não enxerga o planejamento.
 --
@@ -45,6 +47,8 @@ create table if not exists public.nivelamento_exames (
   banca text not null default 'dupla' check (banca in ('um', 'dupla', 'todos')),
   /** { conceitos: [{id, grupo, nome, descricao}], corte: {...} | null, estrelas: [{titulo, texto}] } */
   ficha jsonb not null check (jsonb_array_length(ficha -> 'conceitos') > 0),
+  /** Quando a mesa encerrou; só então o próximo exame começa. */
+  encerrado_em timestamptz,
   unique (nivelamento_id, nivel)
 );
 
@@ -134,6 +138,30 @@ returns boolean language sql stable security definer set search_path = public as
   )
 $$;
 
+/**
+ * Os exames na ordem do dia (pela hora, se todos têm; senão, pelo nível) e
+ * em que pé estão: só o primeiro não encerrado está valendo.
+ */
+create or replace function public.nivelamento_etapas(p_nivelamento uuid)
+returns table (exame_id uuid, ordem bigint, etapa text)
+language sql stable security definer set search_path = public as $$
+  select o.id, o.ordem, case
+    when o.encerrado_em is not null then 'acabou'
+    when o.ordem = min(o.ordem) filter (where o.encerrado_em is null) over () then 'agora'
+    else 'depois'
+  end
+  from (
+    select e.id, e.encerrado_em, row_number() over (
+      order by case when h.todas then e.hora end, nivelamento_ordem(e.nivel)
+    ) as ordem
+    from nivelamento_exames e
+    cross join (
+      select bool_and(z.hora <> '') as todas from nivelamento_exames z where z.nivelamento_id = p_nivelamento
+    ) h
+    where e.nivelamento_id = p_nivelamento
+  ) o
+$$;
+
 /** Está numa avaliação agora, como examinador ou como aluno. */
 create or replace function public.nivelamento_ocupado(p_user uuid, p_nivelamento uuid)
 returns boolean language sql stable security definer set search_path = public as $$
@@ -181,9 +209,9 @@ returns jsonb language sql stable security definer set search_path = public as $
     ),
     'exames', (
       select coalesce(jsonb_agg(jsonb_build_object(
-        'id', e.id, 'nivel', e.nivel, 'hora', e.hora, 'banca', e.banca
-      ) order by nivelamento_ordem(e.nivel)), '[]'::jsonb)
-      from nivelamento_exames e where e.nivelamento_id = n.id
+        'id', e.id, 'nivel', e.nivel, 'hora', e.hora, 'banca', e.banca, 'etapa', t.etapa
+      ) order by t.ordem), '[]'::jsonb)
+      from nivelamento_etapas(n.id) t join nivelamento_exames e on e.id = t.exame_id
     ),
     'inscricoes', (
       select coalesce(jsonb_agg(jsonb_build_object(
@@ -230,6 +258,8 @@ begin
     join nivelamento_exames e on e.nivelamento_id = x.id where e.id = p_exame;
   if n.id is null then
     raise exception 'Esse nivelamento não existe mais';
+  elsif exists (select 1 from nivelamento_exames where id = p_exame and encerrado_em is not null) then
+    raise exception 'Esse exame já acabou. Fale com a mesa.';
   elsif v_hoje < n.inscricoes_de then
     raise exception 'As inscrições ainda não abriram';
   elsif v_hoje > n.inscricoes_ate then
@@ -323,7 +353,7 @@ begin
       ),
       'exames', (
         select coalesce(jsonb_agg(jsonb_build_object(
-          'id', e.id, 'nivel', e.nivel, 'hora', e.hora, 'banca', e.banca,
+          'id', e.id, 'nivel', e.nivel, 'hora', e.hora, 'banca', e.banca, 'etapa', t.etapa,
           'conceitos', jsonb_array_length(e.ficha -> 'conceitos'),
           'examinadores', (
             select coalesce(jsonb_agg(jsonb_build_object(
@@ -346,8 +376,8 @@ begin
             from nivelamento_inscricoes i join profiles p on p.id = i.user_id
             where i.exame_id = e.id
           )
-        ) order by nivelamento_ordem(e.nivel)), '[]'::jsonb)
-        from nivelamento_exames e where e.nivelamento_id = n.id
+        ) order by t.ordem), '[]'::jsonb)
+        from nivelamento_etapas(n.id) t join nivelamento_exames e on e.id = t.exame_id
       )
     )
     from nivelamentos n where n.id = p_nivelamento
@@ -417,6 +447,7 @@ declare
   n nivelamentos;
   i record;
   v_alguem boolean := false;
+  v_etapa text;
 begin
   select x.* into n from nivelamentos x
     join nivelamento_exames e on e.nivelamento_id = x.id where e.id = p_exame;
@@ -427,6 +458,12 @@ begin
   end if;
   -- Duas pessoas na mesa tocando juntas não podem sortear o mesmo examinador
   perform pg_advisory_xact_lock(hashtext('nivelamento'), hashtext(n.id::text));
+  select etapa into v_etapa from nivelamento_etapas(n.id) where exame_id = p_exame;
+  if v_etapa = 'depois' then
+    raise exception 'O exame anterior ainda não acabou';
+  elsif v_etapa = 'acabou' then
+    raise exception 'Esse exame já acabou. Reabra para chamar mais alguém.';
+  end if;
 
   for i in
     select q.id, q.user_id, q.papel_danca from nivelamento_inscricoes q
@@ -504,6 +541,8 @@ begin
     raise exception 'Só a mesa do nivelamento inscreve outra pessoa';
   elsif n.resultado_em is not null then
     raise exception 'O resultado já foi liberado';
+  elsif exists (select 1 from nivelamento_exames where id = p_exame and encerrado_em is not null) then
+    raise exception 'Esse exame já acabou. Reabra para inscrever mais alguém.';
   end if;
   v_no_dia := n.data = nivelamento_hoje();
   insert into nivelamento_inscricoes (exame_id, user_id, papel_danca, situacao, chegou_em)
@@ -516,6 +555,36 @@ begin
   if not found then
     raise exception 'Essa pessoa já está nesse exame';
   end if;
+end;
+$$;
+
+/** Encerra o exame, e o próximo começa; com `p_sim` falso, reabre (alguém chegou atrasado). */
+create or replace function public.nivelamento_encerrar(p_exame uuid, p_sim boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  n nivelamentos;
+begin
+  select x.* into n from nivelamentos x
+    join nivelamento_exames e on e.nivelamento_id = x.id where e.id = p_exame;
+  if n.id is null or not nivelamento_e_mesa(n.id) then
+    raise exception 'Só a mesa do nivelamento encerra um exame';
+  elsif n.resultado_em is not null then
+    raise exception 'O resultado já foi liberado';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('nivelamento'), hashtext(n.id::text));
+  -- Só um exame vale por vez, então quem está sendo avaliado está no de agora
+  if exists (
+    select 1 from nivelamento_inscricoes i join nivelamento_exames e on e.id = i.exame_id
+    where e.nivelamento_id = n.id and i.situacao = 'chamado'
+  ) then
+    raise exception 'Ainda tem gente sendo avaliada. Espere terminar.';
+  elsif p_sim and exists (
+    select 1 from nivelamento_etapas(n.id) where exame_id = p_exame and etapa = 'depois'
+  ) then
+    raise exception 'Esse exame ainda não começou';
+  end if;
+  update nivelamento_exames
+  set encerrado_em = case when p_sim then coalesce(encerrado_em, now()) end where id = p_exame;
 end;
 $$;
 
@@ -544,13 +613,18 @@ begin
         join nivelamento_exames e on e.id = x.exame_id
         where e.nivelamento_id = n.id and x.user_id = auth.uid()
       ), false),
+      'agora', (
+        select e.nivel from nivelamento_etapas(n.id) t join nivelamento_exames e on e.id = t.exame_id
+        where t.etapa = 'agora'
+      ),
       'exames', (
         select coalesce(jsonb_agg(jsonb_build_object(
-          'id', e.id, 'nivel', e.nivel, 'hora', e.hora, 'banca', e.banca, 'ficha', e.ficha,
+          'id', e.id, 'nivel', e.nivel, 'hora', e.hora, 'banca', e.banca, 'etapa', t.etapa, 'ficha', e.ficha,
           'parceiro', par.quem,
           'sem_dupla', e.banca = 'dupla' and eu.user_id is not null and par.quem is null
-        ) order by nivelamento_ordem(e.nivel)), '[]'::jsonb)
-        from nivelamento_exames e
+        ) order by t.ordem), '[]'::jsonb)
+        from nivelamento_etapas(n.id) t
+        join nivelamento_exames e on e.id = t.exame_id
         left join nivelamento_examinadores eu on eu.exame_id = e.id and eu.user_id = auth.uid()
         left join lateral (
           select jsonb_build_object(
@@ -559,12 +633,9 @@ begin
           from nivelamento_examinadores x join profiles p on p.id = x.user_id
           where e.banca = 'dupla' and x.exame_id = e.id and x.dupla = eu.dupla and x.user_id <> eu.user_id
         ) par on true
-        where e.nivelamento_id = n.id and (
-          eu.user_id is not null
-          or exists (
-            select 1 from nivelamento_fichas f join nivelamento_inscricoes i on i.id = f.inscricao_id
-            where i.exame_id = e.id and f.user_id = auth.uid()
-          )
+        where eu.user_id is not null or exists (
+          select 1 from nivelamento_fichas f join nivelamento_inscricoes i on i.id = f.inscricao_id
+          where i.exame_id = e.id and f.user_id = auth.uid()
         )
       ),
       'avaliacoes', (
@@ -888,6 +959,7 @@ $$;
 -- ---------------------------------------------------------------- Permissões
 
 revoke all on function
+  public.nivelamento_etapas(uuid),
   public.nivelamento_ocupado(uuid, uuid),
   public.nivelamento_banca(uuid),
   public.nivelamento_sortear(uuid, uuid, text),
@@ -902,6 +974,7 @@ revoke all on function
   public.nivelamento_fila(uuid),
   public.nivelamento_chamar(uuid, uuid),
   public.nivelamento_mover(uuid, text),
+  public.nivelamento_encerrar(uuid, boolean),
   public.nivelamento_adicionar(uuid, uuid, text),
   public.nivelamento_minhas_fichas(uuid),
   public.nivelamento_salvar_ficha(uuid, jsonb, text, boolean),
@@ -923,6 +996,7 @@ grant execute on function
   public.nivelamento_fila(uuid),
   public.nivelamento_chamar(uuid, uuid),
   public.nivelamento_mover(uuid, text),
+  public.nivelamento_encerrar(uuid, boolean),
   public.nivelamento_adicionar(uuid, uuid, text),
   public.nivelamento_minhas_fichas(uuid),
   public.nivelamento_salvar_ficha(uuid, jsonb, text, boolean),

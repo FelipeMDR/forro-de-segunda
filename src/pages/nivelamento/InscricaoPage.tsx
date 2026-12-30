@@ -43,7 +43,7 @@ const SITUACAO: Record<SituacaoInscricao, string> = {
 const PASSOS = [
   ['Inscreva-se', 'Escolha o exame da turma em que você está hoje.'],
   ['No dia, tire a foto', 'O check-in de sempre põe você na fila.'],
-  ['Espere seu nome', 'A chamada é no microfone. O app mostra quantos faltam.'],
+  ['Espere seu nome', 'É um exame por vez, e a chamada é no microfone. O app mostra quantos faltam.'],
   ['Veja o resultado', 'Depois do anúncio ao vivo, a sua ficha aparece aqui e no seu perfil.'],
 ]
 
@@ -152,7 +152,7 @@ export function InscricaoPage() {
           {n.exames.map((e) => {
             const def = defExame(e.nivel)
             const minha = n.inscricoes.find((i) => i.exame_id === e.id)
-            const podeMexer = minha && abertas && minha.situacao === 'inscrito'
+            const podeMexer = minha && abertas && e.etapa !== 'acabou' && minha.situacao === 'inscrito'
             return (
               <div key={e.id} className="flex flex-col gap-3 rounded-[20px] border border-linha bg-sf p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -161,7 +161,8 @@ export function InscricaoPage() {
                       {def.de} → {def.para}
                     </span>
                     <span className="text-[13px] text-ink3">
-                      {e.hora && `Às ${e.hora} · `}para quem está no {def.de}
+                      {e.etapa === 'acabou' ? 'Já acabou · ' : hoje === n.data && e.etapa === 'agora' ? 'Acontecendo agora · ' : e.hora && `Às ${e.hora} · `}
+                      para quem está no {def.de}
                     </span>
                   </div>
                   {minha && (
@@ -181,7 +182,7 @@ export function InscricaoPage() {
                     </BotaoSuave>
                   </div>
                 )}
-                {!minha && abertas && podeSomarNivel(meus, e.nivel) && (
+                {!minha && abertas && e.etapa !== 'acabou' && podeSomarNivel(meus, e.nivel) && (
                   <BotaoAcao
                     tamanho="m"
                     cor={meus.length ? 'claro' : 'brasa'}

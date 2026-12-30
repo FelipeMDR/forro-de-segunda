@@ -127,7 +127,9 @@ export function AvaliarPage() {
   }, [chamada])
 
   // A espera é com a tela aberta: sem isto o celular apaga e o aviso não chega
-  const esperandoVez = Boolean(dados?.disponivel && !dados.resultado_em)
+  const esperandoVez = Boolean(
+    dados?.disponivel && !dados.resultado_em && dados.exames.some((e) => e.etapa === 'agora'),
+  )
   useEffect(() => {
     if (!esperandoVez || !('wakeLock' in navigator)) return
     let trava: WakeLockSentinel | null = null
@@ -189,6 +191,20 @@ export function AvaliarPage() {
   const conversas = dados.avaliacoes.filter((a) => a.veredito === 'conversa')
   const feitas = dados.avaliacoes.filter((a) => a.veredito && a.veredito !== 'conversa')
   const nivelDe = (a: Avaliacao) => dados.exames.find((e) => e.id === a.exame_id)!.nivel
+  const valendo = dados.exames.some((e) => e.etapa === 'agora')
+  const seguinte = dados.exames.find((e) => e.etapa === 'depois')
+  const [titulo, texto] = !dados.disponivel
+    ? ['Você está em pausa', `O sorteio pula ${dados.exames.some((e) => e.parceiro) ? 'a sua dupla' : 'você'} até ligar de novo.`]
+    : valendo
+      ? ['Esperando a próxima pessoa', 'Deixe esta tela aberta. Quando sortearem você, a ficha aparece sozinha.']
+      : seguinte
+        ? [
+            'Seu exame ainda não começou',
+            `Agora é o ${nomeExame(dados.agora!)}. O ${nomeExame(seguinte.nivel)} vem depois${
+              seguinte.hora ? `, previsto para ${seguinte.hora}` : ''
+            }.`,
+          ]
+        : ['Seus exames acabaram', 'Se a mesa reabrir algum, a ficha volta a aparecer aqui.']
   const semDupla = dados.exames.filter((e) => e.sem_dupla).map((e) => defExame(e.nivel).de)
   /** Com quem a pessoa faz dupla, e em quais exames (quase sempre é uma só). */
   const parceiros = [
@@ -225,26 +241,20 @@ export function AvaliarPage() {
           <>
             <div
               className={`flex flex-col gap-1 rounded-[26px] p-5 ${
-                dados.disponivel
+                esperandoVez
                   ? 'border-2 border-preto bg-azul-500 text-preto shadow-[0_5px_0_#000507]'
                   : 'border border-linha bg-sf text-ink'
               }`}
             >
-              <span className="text-[26px] font-extrabold leading-[1.05] tracking-[-.02em]">
-                {dados.disponivel ? 'Esperando a próxima pessoa' : 'Você está em pausa'}
-              </span>
-              <span className={`text-[15px] leading-snug ${dados.disponivel ? 'font-semibold' : 'text-ink2'}`}>
-                {dados.disponivel
-                  ? 'Deixe esta tela aberta. Quando sortearem você, a ficha aparece sozinha.'
-                  : `O sorteio pula ${parceiros.length ? 'a sua dupla' : 'você'} até ligar de novo.`}
-              </span>
+              <span className="text-[26px] font-extrabold leading-[1.05] tracking-[-.02em]">{titulo}</span>
+              <span className={`text-[15px] leading-snug ${esperandoVez ? 'font-semibold' : 'text-ink2'}`}>{texto}</span>
             </div>
-            {semDupla.length > 0 && (
+            {(valendo || seguinte) && semDupla.length > 0 && (
               <p className="px-1 text-[15px] font-bold leading-snug text-or-t">
                 Você está sem dupla no {semDupla.join(' e no ')}, então fica fora do sorteio. Avise a organização.
               </p>
             )}
-            {parceiros.length > 0 && (
+            {(valendo || seguinte) && parceiros.length > 0 && (
               <section className="flex flex-col gap-1">
                 <RotuloSecao>{parceiros.length === 1 ? 'Sua dupla' : 'Suas duplas'}</RotuloSecao>
                 {parceiros.map((p) => (
@@ -261,22 +271,24 @@ export function AvaliarPage() {
                 ))}
               </section>
             )}
-            <LinhaInterruptor
-              titulo="Disponível para o sorteio"
-              descricao="Desligue para beber água ou descansar"
-              ligado={dados.disponivel}
-              onChange={(v) => {
-                setDados({ ...dados, disponivel: v })
-                gravacoes.current++
-                api
-                  .disponivelNivelamento(id, v)
-                  .catch((e) => toast((e as Error).message, 'erro'))
-                  .finally(() => {
-                    gravacoes.current++
-                    void carregar()
-                  })
-              }}
-            />
+            {(valendo || seguinte) && (
+              <LinhaInterruptor
+                titulo="Disponível para o sorteio"
+                descricao="Desligue para beber água ou descansar"
+                ligado={dados.disponivel}
+                onChange={(v) => {
+                  setDados({ ...dados, disponivel: v })
+                  gravacoes.current++
+                  api
+                    .disponivelNivelamento(id, v)
+                    .catch((e) => toast((e as Error).message, 'erro'))
+                    .finally(() => {
+                      gravacoes.current++
+                      void carregar()
+                    })
+                }}
+              />
+            )}
           </>
         )}
         {conversas.length > 0 && (
@@ -295,7 +307,7 @@ export function AvaliarPage() {
           <RotuloSecao>Seus exames</RotuloSecao>
           {dados.exames.map((e) => (
             <span key={e.id} className="px-1 text-[15px] text-ink2">
-              {nomeExame(e.nivel)} · {tantosConceitos(e.ficha.conceitos.length)}{e.hora && ` · ${e.hora}`}
+              {nomeExame(e.nivel)} · {tantosConceitos(e.ficha.conceitos.length)}{e.etapa === 'acabou' ? ' · já acabou' : e.hora && ` · ${e.hora}`}
             </span>
           ))}
         </section>

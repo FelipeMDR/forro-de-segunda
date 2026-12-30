@@ -66,11 +66,13 @@ describe('nivelamento', () => {
   })
 
   it('mostra uma situação por vez, a mais urgente', () => {
-    const i = (situacao: string, na_frente: number | null = null) => ({ situacao, na_frente, veredito: null })
+    const i = (situacao: string, na_frente: number | null = null, exame_id = 'ini1') =>
+      ({ situacao, na_frente, exame_id, veredito: null })
+    const exames = (...etapas: string[]) => ({ exames: etapas.map((etapa, k) => ({ id: `ini${k + 1}`, etapa })) })
     const n = (inscricoes: object[], mais: object = {}) =>
       ({
         data: '2027-03-14', inscricoes_de: '2027-03-08', inscricoes_ate: '2027-03-12',
-        resultado_em: null, inscricoes, ...mais,
+        resultado_em: null, inscricoes, ...exames('agora', 'depois'), ...mais,
       }) as unknown as Nivelamento
     const tipo = (x: Nivelamento, hoje: string) => situacaoDoAluno(x, hoje).tipo
     expect(tipo(n([]), '2027-03-07')).toBe('nada')
@@ -79,9 +81,13 @@ describe('nivelamento', () => {
     expect(tipo(n([i('inscrito')]), '2027-03-13')).toBe('inscrito')
     expect(tipo(n([i('inscrito')]), '2027-03-14')).toBe('chegar')
     expect(tipo(n([i('inscrito')]), '2027-03-15')).toBe('nada')
-    expect(situacaoDoAluno(n([i('na_fila', 4), i('na_fila', 1)]), '2027-03-14')).toMatchObject({
-      tipo: 'fila', inscricao: { na_frente: 1 },
-    })
+    // Em dois níveis, vale o que vem antes no dia, mesmo com menos gente na fila do outro
+    const dois = [i('na_fila', 1, 'ini2'), i('na_fila', 4)]
+    const vale = (etapas: object) => situacaoDoAluno(n(dois, etapas), '2027-03-14')
+    expect(vale({})).toMatchObject({ tipo: 'fila', inscricao: { na_frente: 4 } })
+    expect(vale(exames('acabou', 'agora'))).toMatchObject({ tipo: 'fila', inscricao: { na_frente: 1 } })
+    expect(vale(exames('acabou', 'acabou'))).toMatchObject({ tipo: 'acabou' })
+    expect(tipo(n([i('inscrito')], exames('acabou', 'agora')), '2027-03-14')).toBe('acabou')
     expect(tipo(n([i('na_fila', 0), i('chamado')]), '2027-03-14')).toBe('vez')
     expect(tipo(n([i('avaliado')]), '2027-03-14')).toBe('avaliado')
     const liberado = { resultado_em: '2027-03-14T21:00:00Z' }

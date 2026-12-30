@@ -26,6 +26,11 @@ ficha enquanto ninguém foi chamado.
    fila que pode ser atendido e sorteia a banca entre quem está livre, com
    preferência para quem avaliou menos. Quem não aparece vira "Não
    apareceu", os examinadores ficam livres e a mesa chama outra pessoa.
+   É **um exame por vez**, na ordem dos horários (ou dos níveis, se faltar
+   horário): o Iniciante 2 só começa quando a mesa encerra o Iniciante 1.
+   Encerrar é um toque da mesa, e não automático com a fila vazia, porque
+   sempre pode chegar alguém atrasado; por isso também dá para reabrir. Quem
+   espera um exame que não começou vê isso, e já guarda lugar na fila dele.
 4. **Avaliação.** De 1 a 3 estrelas por conceito. O app mostra o que a
    regra de corte sugere, mas quem decide é o examinador: aprovado, não
    aprovado ou "em conversa" (decide depois).

@@ -521,6 +521,9 @@ function Resultado({ fila, fazer }: { fila: FilaNivelamento; fazer: Fazer }) {
   const nivelDe = new Map(fila.exames.flatMap((e) => e.inscricoes.map((i) => [i.id, e.nivel])))
   const reprovados = fila.exames.flatMap((e) => e.inscricoes.filter((i) => i.veredito === 'reprovado'))
   const esperando = fila.exames.reduce((s, e) => s + e.inscricoes.filter((i) => i.situacao === 'na_fila').length, 0)
+  const naoComecaram = fila.exames
+    .filter((e) => e.etapa === 'depois' && e.inscricoes.length > 0)
+    .map((e) => defExame(e.nivel).de)
   const liberado = fila.resultado_em !== null
   const verFicha = (i: InscricaoFila) => navigate(`/nivelamento/resultado/${i.id}`)
   const linha = (i: InscricaoFila, sub: string, onClick: () => void) => (
@@ -631,6 +634,8 @@ function Resultado({ fila, fazer }: { fila: FilaNivelamento; fazer: Fazer }) {
         texto={
           <>
             Os alunos passam a ver se foram aprovados e a ficha completa, com o nome de quem avaliou.
+            {naoComecaram.length > 0 &&
+              ` Atenção: ainda não ${naoComecaram.length === 1 ? 'começou o exame' : 'começaram os exames'} do ${naoComecaram.join(' e do ')}.`}
             {esperando > 0 &&
               ` Ainda ${esperando === 1 ? 'tem 1 pessoa' : `tem ${esperando} pessoas`} na fila, e ela fecha ao liberar.`}
           </>

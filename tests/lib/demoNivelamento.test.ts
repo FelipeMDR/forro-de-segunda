@@ -81,24 +81,38 @@ describe('nivelamento no demo', () => {
     const api = new DemoApi()
     await entrar(api, ANA)
     const n = await deHoje(api)
-    const [ini1, , av] = n.exames
+    const [ini1, ini2, av] = n.exames
+
+    // Com a Ana em pausa, sobra a dupla fictícia, que atende o condutor
+    await api.disponivelNivelamento(n.id, false)
+    const outro = await api.chamarNivelamento(ini1.id)
+    const doOutro = async () => (await api.filaNivelamento(n.id)).exames[0].inscricoes.find((i) => i.id === outro)!
+    expect((await doOutro()).banca).toMatchObject([
+      { nome: 'Lurdes Ciranda', funcao: 'dancando' }, { nome: 'Zé Triângulo', funcao: 'de_fora' },
+    ])
+    await expect(api.encerrarExame(ini1.id, true)).rejects.toThrow('sendo avaliada')
+    vi.useFakeTimers({ now: Date.now() + 60_000 })
+    expect((await doOutro()).situacao).toBe('avaliado')
+    await api.disponivelNivelamento(n.id, true)
+
+    // Um exame por vez, até chegar no final
+    await expect(api.chamarNivelamento(av.id)).rejects.toThrow('anterior ainda não acabou')
+    await api.encerrarExame(ini1.id, true)
+    await expect(api.encerrarExame(av.id, true)).rejects.toThrow('ainda não começou')
+    await api.encerrarExame(ini2.id, true)
+    await expect(api.chamarNivelamento(ini1.id)).rejects.toThrow('já acabou')
+    expect((await deHoje(api)).exames.map((e) => e.etapa)).toEqual(['acabou', 'acabou', 'agora'])
+
     const id = await api.chamarNivelamento(av.id)
-    let a = (await api.minhasFichasNivelamento(n.id)).avaliacoes[0]
+    const minhas = await api.minhasFichasNivelamento(n.id)
+    expect(minhas.agora).toBe('av')
+    let a = minhas.avaliacoes[0]
     expect(a.fichas).toHaveLength(3)
     expect(a.fichas.filter((f) => f.notas === null)).toHaveLength(2)
-    const conceitos = (await api.minhasFichasNivelamento(n.id)).exames.find((e) => e.id === av.id)!.ficha.conceitos
+    const conceitos = minhas.exames.find((e) => e.id === av.id)!.ficha.conceitos
     await api.salvarFichaNivelamento(id, Object.fromEntries(conceitos.map((c) => [c.id, 3])), null, true)
     a = (await api.minhasFichasNivelamento(n.id)).avaliacoes[0]
     expect(a.fichas.every((f) => f.notas)).toBe(true)
-
-    // Ana ocupada: sobra só a dupla fictícia, que atende o condutor
-    const outro = await api.chamarNivelamento(ini1.id)
-    expect((await api.filaNivelamento(n.id)).exames[0].inscricoes.find((i) => i.id === outro)!.banca).toMatchObject([
-      { nome: 'Lurdes Ciranda', funcao: 'dancando' }, { nome: 'Zé Triângulo', funcao: 'de_fora' },
-    ])
-    vi.useFakeTimers({ now: Date.now() + 60_000 })
-    const fila = await api.filaNivelamento(n.id)
-    expect(fila.exames[0].inscricoes.find((i) => i.id === outro)?.situacao).toBe('avaliado')
   })
 
   it('a organização monta outro, escolhe examinador e mesa, e apaga', async () => {
