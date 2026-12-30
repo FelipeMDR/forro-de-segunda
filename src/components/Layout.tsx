@@ -62,7 +62,7 @@ function Aba({
 const ESPERA_CONTAGEM_MS = 60_000
 
 /** Telas de tela cheia, sem a barra de baixo. */
-const IMERSIVAS = ['/checkin', '/retrospectiva']
+const IMERSIVAS = /^\/(checkin|retrospectiva|nivelamento\/[^/]+\/avaliar)/
 
 /** Qual aba acende em cada tela. */
 function abaDe(pathname: string): 'hoje' | 'feed' | 'avisos' | 'eu' {
@@ -142,7 +142,7 @@ function Casca() {
     window.scrollTo(0, 0)
   }, [pathname])
 
-  const imersiva = IMERSIVAS.some((p) => pathname.startsWith(p))
+  const imersiva = IMERSIVAS.test(pathname)
   const aba = abaDe(pathname)
   // O planejamento é a única tela que cresce no computador: a grade da
   // semana e o calendário não cabem na coluna de celular

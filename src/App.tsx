@@ -26,6 +26,10 @@ import { HojePage } from './pages/HojePage'
 import { SalaoPage } from './pages/SalaoPage'
 import { ForrodexPage } from './pages/ForrodexPage'
 import { LoginPage } from './pages/LoginPage'
+import { AvaliarPage } from './pages/nivelamento/AvaliarPage'
+import { InscricaoPage } from './pages/nivelamento/InscricaoPage'
+import { MesaPage } from './pages/nivelamento/MesaPage'
+import { ResultadoPage } from './pages/nivelamento/ResultadoPage'
 import { NotificacoesPage } from './pages/NotificacoesPage'
 import { NovaSenhaPage } from './pages/NovaSenhaPage'
 import { MusicaPage } from './pages/MusicaPage'
@@ -44,6 +48,8 @@ import { DistintivosPage, NovoDistintivoPage } from './pages/painel/DistintivosP
 import { FrequenciaPage } from './pages/painel/FrequenciaPage'
 import { AgendaHub, PainelHome, PessoasHub } from './pages/painel/HubPage'
 import { ImportarPage } from './pages/painel/ImportarPage'
+import { DetalheNivelamentoPage, NivelamentosPage } from './pages/painel/NivelamentosPage'
+import { FormNivelamentoPage } from './pages/painel/FormNivelamentoPage'
 import { CalendarioPage } from './pages/painel/planejamento/CalendarioPage'
 import { PlanejamentoLayout } from './pages/painel/planejamento/contexto'
 import { NivelamentoPage } from './pages/painel/planejamento/NivelamentoPage'
@@ -95,6 +101,10 @@ export default function App() {
               <Route path="/trilha" element={<TrilhaPage />} />
               <Route path="/trilha/:id" element={<PassoPage />} />
               <Route path="/checkin" element={<CheckinPage />} />
+              <Route path="/nivelamento" element={<InscricaoPage />} />
+              <Route path="/nivelamento/resultado/:id" element={<ResultadoPage />} />
+              <Route path="/nivelamento/:id/mesa" element={<MesaPage />} />
+              <Route path="/nivelamento/:id/avaliar" element={<AvaliarPage />} />
               <Route path="/desafios" element={<ChallengesPage />} />
               <Route path="/desafios/:id" element={<ChallengeDetailPage />} />
               <Route path="/buscar" element={<BuscarPage />} />
@@ -132,6 +142,10 @@ export default function App() {
                   <Route path="nivelamento" element={<NivelamentoPage />} />
                   <Route path="pendencias" element={<PendenciasPage />} />
                 </Route>
+                <Route path="nivelamento" element={<NivelamentosPage />} />
+                <Route path="nivelamento/novo" element={<FormNivelamentoPage />} />
+                <Route path="nivelamento/:id" element={<DetalheNivelamentoPage />} />
+                <Route path="nivelamento/:id/editar" element={<FormNivelamentoPage />} />
                 <Route path="distintivos" element={<DistintivosPage />} />
                 <Route path="distintivos/novo" element={<NovoDistintivoPage />} />
                 <Route path="frequencia" element={<FrequenciaPage />} />

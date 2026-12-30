@@ -309,6 +309,14 @@ export function CheckinPage() {
                 : 'Nenhum desafio aberto agora — a foto entrou no feed.',
         )
       }
+      // No dia do nivelamento, a foto também põe na fila (migração 053)
+      void api
+        .listNivelamentos()
+        .then((lista) => {
+          const naFila = lista.some((n) => n.inscricoes.some((i) => i.situacao === 'na_fila'))
+          if (naFila) toast('Você está na fila do nivelamento. Fique por perto!')
+        })
+        .catch(() => {})
       setPublicada({ hora: new Date(), contou })
       descartarFoto()
       setLegenda('')

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Navigate, useSearchParams } from 'react-router-dom'
-import { Cabecalho, ChipEscolha, RotuloSecao, Segmentado, Tela } from '../../../components/ui'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Cabecalho, CartaoAtalho, ChipEscolha, RotuloSecao, Segmentado, Tela } from '../../../components/ui'
 import { doTipo, trilhasDoPlano, type DadosPlano } from '../../../lib/planejamento'
 import { Dica } from '../contexto'
 import { usePlano } from './contexto'
@@ -195,6 +195,7 @@ function Conceitos() {
 
 export function NivelamentoPage() {
   const { plano } = usePlano()
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const aba = (params.get('aba') as Aba | null) ?? 'dia'
   if (!plano) return <Navigate to="/organizador/planejamento" replace />
@@ -212,6 +213,15 @@ export function NivelamentoPage() {
             { valor: 'inscricoes', rotulo: 'Inscrições' },
           ]}
         />
+        {aba === 'dia' && (
+          <CartaoAtalho
+            icone="estrela"
+            cor="#9BC22D"
+            titulo="Abrir o nivelamento no app"
+            descricao="Inscrições, examinadores, fila e resultado, com a ficha daqui"
+            onClick={() => navigate('/organizador/nivelamento')}
+          />
+        )}
         {aba === 'dia' && <Dia />}
         {aba === 'ficha' && <Ficha />}
         {aba === 'conceitos' && <Conceitos />}

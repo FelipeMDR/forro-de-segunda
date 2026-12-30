@@ -1,0 +1,199 @@
+import { useNavigate } from 'react-router-dom'
+import { Avatar } from './Avatar'
+import { Icone, type NomeIcone } from './Icone'
+import { BotaoAcao } from './ui'
+import { toISODate } from '../lib/dates'
+import {
+  defExame,
+  FUNCAO_BANCA,
+  nomeExame,
+  type MembroBanca,
+  type Nivelamento,
+  type NivelExame,
+  type Nota,
+  type SituacaoAluno,
+} from '../lib/nivelamento'
+import { diaCurto, diaMes } from '../pages/painel/planejamento/pecas'
+
+/** As estrelas de um conceito: 2 de 3 preenchidas. */
+export function Estrelas({ nota, tamanho = 20 }: { nota: Nota | undefined; tamanho?: number }) {
+  return (
+    <span
+      className="flex shrink-0 gap-0.5"
+      role="img"
+      aria-label={nota ? `${nota} de 3 estrelas` : 'Sem nota'}
+    >
+      {[1, 2, 3].map((n) => (
+        <Icone
+          key={n}
+          nome="estrela"
+          tamanho={tamanho}
+          preenchido={n <= (nota ?? 0)}
+          className={n <= (nota ?? 0) ? 'text-brasa-500' : 'text-linha'}
+        />
+      ))}
+    </span>
+  )
+}
+
+/** "Rita (dançando) e Zé (de fora)" */
+export const nomesDaBanca = (banca: MembroBanca[]) =>
+  banca
+    .map((b) => `${b.nome.split(' ')[0]} (${FUNCAO_BANCA[b.funcao].toLowerCase()})`)
+    .join(', ')
+    .replace(/, ([^,]*)$/, ' e $1')
+
+/** Quem avalia, um por linha. */
+export function ListaBanca({ banca }: { banca: MembroBanca[] }) {
+  return (
+    <div className="flex flex-col">
+      {banca.map((b) => (
+        <div key={b.user_id} className="flex min-h-[54px] items-center gap-3">
+          <Avatar nome={b.nome} url={b.avatar_url} tamanho={40} />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-base font-extrabold">{b.nome}</span>
+            <span className="text-[13px] text-ink3">{FUNCAO_BANCA[b.funcao]}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+interface Cartaz {
+  /** Fundo da marca; sem cor = cartão calmo, nada a fazer agora. */
+  cor?: string
+  pulsa?: boolean
+  rotulo: string
+  titulo: string
+  texto: string
+  botao?: { icone?: NomeIcone; rotulo: string; para: string }
+}
+
+function cartazDe(n: Nivelamento, s: SituacaoAluno, nivel: NivelExame | null, hoje: string): Cartaz | null {
+  const exame = nivel ? nomeExame(nivel) : ''
+  switch (s.tipo) {
+    case 'nada':
+      return null
+    case 'abertas':
+      return {
+        cor: 'bg-brasa-300',
+        rotulo: 'Nivelamento',
+        titulo: 'Inscrições abertas',
+        texto:
+          n.data === hoje
+            ? 'O nivelamento é hoje, e ainda dá tempo de participar.'
+            : `Tente passar de nível em ${diaCurto(n.data)}. Dá para se inscrever até ${diaMes(n.inscricoes_ate)}.`,
+        botao: { rotulo: 'Quero me inscrever', para: '/nivelamento' },
+      }
+    case 'inscrito':
+      return {
+        rotulo: 'Nivelamento',
+        titulo: 'Você está inscrito(a)',
+        texto: `${exame}, em ${diaCurto(n.data)}. No dia, tire sua foto no app ao chegar para entrar na fila.`,
+      }
+    case 'chegar':
+      return {
+        cor: 'bg-brasa-500',
+        rotulo: 'O nivelamento é hoje',
+        titulo: 'Chegou? Entre na fila',
+        texto: `Tire sua foto do dia e você entra na fila do ${exame}.`,
+        botao: { icone: 'camera', rotulo: 'Fazer check-in', para: '/checkin?passo=camera' },
+      }
+    case 'fila': {
+      const f = s.inscricao.na_frente ?? 0
+      return {
+        cor: 'bg-azul-500',
+        rotulo: `Na fila · ${defExame(nivel!).curto}`,
+        titulo: f === 0 ? 'Você é o próximo' : f === 1 ? '1 pessoa na sua frente' : `${f} pessoas na sua frente`,
+        texto: 'Fique por perto: a chamada é no microfone, e o app também avisa aqui.',
+      }
+    }
+    case 'vez':
+      return {
+        cor: 'bg-verde-500',
+        pulsa: true,
+        rotulo: `${exame}`,
+        titulo: 'É a sua vez!',
+        texto: `Quem avalia você: ${nomesDaBanca(s.inscricao.banca)}.`,
+      }
+    case 'ausente':
+      return {
+        rotulo: 'Nivelamento',
+        titulo: 'Chamaram você e não te acharam',
+        texto: 'Se você está aqui, fale com a mesa para voltar para a fila.',
+      }
+    case 'avaliado':
+      return {
+        rotulo: 'Nivelamento',
+        titulo: 'Avaliação feita',
+        texto: 'O resultado é anunciado ao vivo no fim do dia. Depois do anúncio, a sua ficha aparece aqui.',
+      }
+    case 'resultado':
+      return {
+        cor: 'bg-azul-500',
+        rotulo: n.nome,
+        titulo: 'Seu resultado saiu',
+        texto: `${exame}: veja a sua ficha com a nota de cada conceito.`,
+        botao: { rotulo: 'Ver minha avaliação', para: `/nivelamento/resultado/${s.inscricao.id}` },
+      }
+  }
+}
+
+/**
+ * O recado do nivelamento, igual na tela Hoje e na tela do nivelamento:
+ * uma cor quando há algo a fazer ou esperar, neutro quando não há.
+ */
+export function CartazNivelamento({
+  n,
+  situacao,
+  naTelaHoje = false,
+}: {
+  n: Nivelamento
+  situacao: SituacaoAluno
+  naTelaHoje?: boolean
+}) {
+  const navigate = useNavigate()
+  const nivel =
+    'inscricao' in situacao
+      ? (n.exames.find((e) => e.id === situacao.inscricao.exame_id)?.nivel ?? null)
+      : null
+  const c = cartazDe(n, situacao, nivel, toISODate(new Date()))
+  if (!c) return null
+  // Na própria tela, o botão que só traria até aqui não faz sentido
+  const botao = c.botao && (naTelaHoje || c.botao.para !== '/nivelamento') ? c.botao : undefined
+  const corpo = (
+    <>
+      <span className={`flex items-center gap-2 text-sm font-extrabold ${c.cor ? '' : 'text-or-t'}`}>
+        {c.pulsa && <span className="pulso h-2.5 w-2.5 rounded-full bg-preto" />}
+        {c.rotulo}
+      </span>
+      <span className="text-[26px] font-extrabold leading-[1.05] tracking-[-.02em]">{c.titulo}</span>
+      <span className={`text-[15px] leading-snug ${c.cor ? 'font-semibold' : 'text-ink2'}`}>{c.texto}</span>
+    </>
+  )
+  return (
+    <div
+      role="status"
+      className={`flex flex-col gap-4 rounded-[26px] p-5 ${
+        c.cor
+          ? `border-2 border-preto text-preto shadow-[0_5px_0_#000507] ${c.cor}`
+          : 'border border-linha bg-sf text-ink'
+      }`}
+    >
+      {naTelaHoje && !botao ? (
+        <button type="button" onClick={() => navigate('/nivelamento')} className="flex flex-col gap-1 text-left">
+          {corpo}
+        </button>
+      ) : (
+        <div className="flex flex-col gap-1">{corpo}</div>
+      )}
+      {botao && (
+        <BotaoAcao cor="preto" sombra={false} bloco onClick={() => navigate(botao.para)}>
+          {botao.icone && <Icone nome={botao.icone} />}
+          {botao.rotulo}
+        </BotaoAcao>
+      )}
+    </div>
+  )
+}

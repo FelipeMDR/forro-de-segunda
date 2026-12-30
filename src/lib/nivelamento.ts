@@ -1,5 +1,5 @@
 import { doTipo, type DadosPlano, type ItemPlano } from './planejamento'
-import type { Badge, PapelDanca } from './types'
+import { PAPEIS_DANCA, type Badge, type PapelDanca } from './types'
 
 /**
  * Dia do nivelamento (migração 053): os tipos que a API devolve e as
@@ -10,10 +10,10 @@ export const CARGO_EXAMINADOR = 'Examinador(a)'
 
 /** Os quatro exames, do primeiro ao último. A ficha é a da turma ATUAL (`de`). */
 export const EXAMES = [
-  { nivel: 'ini1', de: 'Iniciante 1', para: 'Iniciante 2' },
-  { nivel: 'ini2', de: 'Iniciante 2', para: 'Intermediário' },
-  { nivel: 'inter', de: 'Intermediário', para: 'Avançado' },
-  { nivel: 'av', de: 'Avançado', para: 'Exame final' },
+  { nivel: 'ini1', curto: 'Ini 1', de: 'Iniciante 1', para: 'Iniciante 2' },
+  { nivel: 'ini2', curto: 'Ini 2', de: 'Iniciante 2', para: 'Intermediário' },
+  { nivel: 'inter', curto: 'Inter', de: 'Intermediário', para: 'Avançado' },
+  { nivel: 'av', curto: 'Avançado', de: 'Avançado', para: 'Exame final' },
 ] as const
 
 export type NivelExame = (typeof EXAMES)[number]['nivel']
@@ -225,9 +225,10 @@ export function notaDoMeio(fichas: Array<Pick<FichaAvaliada, 'notas'>>, conceito
   return r
 }
 
-export const contarNotas = (notas: Notas, qual: Nota) => Object.values(notas).filter((n) => n === qual).length
+/** "1 conceito", "12 conceitos" */
+export const tantosConceitos = (n: number) => `${n} ${n === 1 ? 'conceito' : 'conceitos'}`
 
-const conceitosCom = (n: number, estrelas: string) => `${estrelas} em ${n} ${n === 1 ? 'conceito' : 'conceitos'}`
+export const contarNotas = (notas: Notas, qual: Nota) => Object.values(notas).filter((n) => n === qual).length
 
 /** O que a regra de corte indica. É sugestão: quem decide é a banca. */
 export function sugerir(notas: Notas, corte: Corte | null | undefined): { veredito: Veredito; motivo: string } | null {
@@ -239,22 +240,13 @@ export function sugerir(notas: Notas, corte: Corte | null | undefined): { veredi
   }
   const umas = contarNotas(notas, 1)
   const duas = contarNotas(notas, 2)
-  if (umas >= limite(corte.reprova)) return { veredito: 'reprovado', motivo: conceitosCom(umas, '1 estrela') }
-  if (umas >= limite(corte.conversa)) return { veredito: 'conversa', motivo: conceitosCom(umas, '1 estrela') }
-  if (duas >= limite(corte.conversa2)) return { veredito: 'conversa', motivo: conceitosCom(duas, '2 estrelas') }
+  if (umas >= limite(corte.reprova)) return { veredito: 'reprovado', motivo: `1 estrela em ${tantosConceitos(umas)}` }
+  if (umas >= limite(corte.conversa)) return { veredito: 'conversa', motivo: `1 estrela em ${tantosConceitos(umas)}` }
+  if (duas >= limite(corte.conversa2)) return { veredito: 'conversa', motivo: `2 estrelas em ${tantosConceitos(duas)}` }
   return { veredito: 'aprovado', motivo: 'fora dos cortes' }
 }
 
 // -------------------------------------------------------------- Inscrição
-
-export type FaseNivelamento = 'antes' | 'inscricoes' | 'espera' | 'dia' | 'depois'
-
-export function faseDo(n: Pick<Nivelamento, 'data' | 'inscricoes_de' | 'inscricoes_ate'>, hoje: string): FaseNivelamento {
-  if (hoje > n.data) return 'depois'
-  if (hoje === n.data) return 'dia'
-  if (hoje < n.inscricoes_de) return 'antes'
-  return hoje <= n.inscricoes_ate ? 'inscricoes' : 'espera'
-}
 
 export const inscricoesAbertas = (n: Pick<Nivelamento, 'inscricoes_de' | 'inscricoes_ate'>, hoje: string) =>
   n.inscricoes_de <= hoje && hoje <= n.inscricoes_ate
@@ -262,6 +254,53 @@ export const inscricoesAbertas = (n: Pick<Nivelamento, 'inscricoes_de' | 'inscri
 /** Até dois níveis, e vizinhos: quem está em dúvida tenta também o de baixo. */
 export function podeSomarNivel(ja: NivelExame[], novo: NivelExame): boolean {
   return ja.length === 0 || (ja.length === 1 && Math.abs(ordemExame(ja[0]) - ordemExame(novo)) === 1)
+}
+
+/** O que a pessoa precisa saber agora, em uma coisa só. */
+export type SituacaoAluno =
+  | {
+      tipo: 'resultado' | 'vez' | 'fila' | 'chegar' | 'inscrito' | 'ausente' | 'avaliado'
+      inscricao: MinhaInscricao
+    }
+  | { tipo: 'abertas' | 'nada' }
+
+export function situacaoDoAluno(n: Nivelamento, hoje: string): SituacaoAluno {
+  const com = (s: SituacaoInscricao) => n.inscricoes.find((i) => i.situacao === s)
+  if (n.resultado_em) {
+    const inscricao = com('avaliado')
+    return inscricao ? { tipo: 'resultado', inscricao } : { tipo: 'nada' }
+  }
+  const chamado = com('chamado')
+  if (chamado) return { tipo: 'vez', inscricao: chamado }
+  const [fila] = n.inscricoes
+    .filter((i) => i.situacao === 'na_fila')
+    .sort((a, b) => (a.na_frente ?? 0) - (b.na_frente ?? 0))
+  if (fila) return { tipo: 'fila', inscricao: fila }
+  const inscrito = com('inscrito')
+  if (inscrito && hoje <= n.data) return { tipo: hoje === n.data ? 'chegar' : 'inscrito', inscricao: inscrito }
+  const ausente = com('ausente')
+  if (ausente && hoje === n.data) return { tipo: 'ausente', inscricao: ausente }
+  const avaliado = com('avaliado')
+  if (avaliado) return { tipo: 'avaliado', inscricao: avaliado }
+  return { tipo: n.inscricoes.length === 0 && inscricoesAbertas(n, hoje) ? 'abertas' : 'nada' }
+}
+
+const DIAS_DO_RESULTADO = 7
+
+/**
+ * O que vai para a tela Hoje. Quem já está inscrito em um não recebe o
+ * convite dos outros; o resultado fica uma semana e depois mora no perfil.
+ */
+export function cartoesDeHoje(lista: Nivelamento[], agora: Date, hoje: string) {
+  const cartoes = [...lista]
+    .sort((a, b) => a.data.localeCompare(b.data))
+    .map((nivelamento) => ({ nivelamento, situacao: situacaoDoAluno(nivelamento, hoje) }))
+    .filter(({ nivelamento: n, situacao: s }) => {
+      const desde = new Date(n.resultado_em ?? `${n.data}T12:00:00`).getTime()
+      return s.tipo !== 'nada' && agora.getTime() - desde < DIAS_DO_RESULTADO * 86_400_000
+    })
+  const meus = cartoes.filter((c) => c.situacao.tipo !== 'abertas')
+  return meus.length ? meus : cartoes.slice(0, 1)
 }
 
 /** O nivelamento que interessa agora: o de hoje, o próximo ou o que acabou de sair. */
@@ -290,6 +329,19 @@ export function aprovados(f: FilaNivelamento): Aprovado[] {
   )
 }
 
+/**
+ * Quem a equipe de um exame ainda não consegue atender. Dança a função
+ * oposta à do aluno; na dupla, outra pessoa fica de fora na mesma função.
+ */
+export function semBancaPara(e: Pick<ExameFila, 'banca' | 'examinadores'>): PapelDanca[] {
+  const fazem = (p: PapelDanca) => e.examinadores.filter((x) => x.papeis.includes(p)).map((x) => x.user_id)
+  return PAPEIS_DANCA.filter((papel) => {
+    const oposto = fazem(papel === 'Condutor(a)' ? 'Conduzido(a)' : 'Condutor(a)')
+    if (e.banca !== 'dupla') return oposto.length === 0
+    return !oposto.some((d) => fazem(papel).some((f) => f !== d))
+  })
+}
+
 /** O que impede de liberar: ainda em avaliação ou em conversa. */
 export function semDecisao(f: FilaNivelamento): Array<InscricaoFila & { nivel: NivelExame }> {
   return f.exames.flatMap((e) =>
@@ -304,8 +356,8 @@ export function badgeDeNivelamento(n: NivelamentoPerfil): Badge {
   return {
     id: `nivelamento-${n.inscricao_id}`,
     emoji: '📝',
-    titulo: `Nivelamento ${nomeExame(n.nivel)}`,
-    descricao: 'Marcou presença no exame',
+    titulo: n.nivel === 'av' ? 'Exame final' : `Exame do ${defExame(n.nivel).de}`,
+    descricao: `Marcou presença no exame ${n.nivel === 'av' ? 'final' : `para o ${defExame(n.nivel).para}`}`,
     tipo: n.nome,
     regra: 'Dado a quem foi avaliado no dia do nivelamento. O resultado só aparece para a própria pessoa.',
     alcancadoEm: n.data,
@@ -323,9 +375,3 @@ export const VEREDITO: Record<Veredito, string> = {
   conversa: 'Em conversa',
 }
 export const FUNCAO_BANCA = { dancando: 'Dançando', de_fora: 'De fora' } as const
-
-/** "dom, 14 de mar" */
-export const diaDoNivelamento = (iso: string) =>
-  new Date(`${iso}T12:00:00`)
-    .toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })
-    .replace(/\./g, '')

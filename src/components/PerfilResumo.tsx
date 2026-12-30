@@ -1,9 +1,9 @@
 import { useCallback, useState, type CSSProperties } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Avatar } from './Avatar'
 import { Icone } from './Icone'
 import { Spinner } from './Spinner'
-import { BotaoIcone, Folha } from './ui'
+import { BotaoAcao, BotaoIcone, Folha } from './ui'
 import { EMOJI_CACA, type ProfessorCaca } from '../lib/caca'
 import { formatRelative } from '../lib/dates'
 import type { PerfilStats } from '../lib/perfilStats'
@@ -377,6 +377,7 @@ const atraso = (s: number): CSSProperties => ({ animationDelay: `${s}s` })
  * movimento", tudo já aparece pronto (ver `index.css`).
  */
 function DetalheDistintivo({ b, onFechar }: { b: Badge; onFechar: () => void }) {
+  const navigate = useNavigate()
   const t = b.trilha
   const idxAtual = t ? t.marcos.reduce((acc, m, i) => (t.valor >= m.minimo ? i : acc), -1) : -1
   const proximo = t?.marcos[idxAtual + 1]
@@ -525,6 +526,19 @@ function DetalheDistintivo({ b, onFechar }: { b: Badge; onFechar: () => void }) 
             </div>
           ))}
         </dl>
+      )}
+
+      {b.link && (
+        <BotaoAcao
+          bloco
+          className="mt-[22px]"
+          onClick={() => {
+            onFechar()
+            navigate(b.link!.para)
+          }}
+        >
+          {b.link.rotulo}
+        </BotaoAcao>
       )}
 
       {b.regra && (

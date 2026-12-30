@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { computeBadges } from '../../src/lib/badges'
 import {
   aprovados,
+  cartoesDeHoje,
   fichaDoPlano,
   notaDoMeio,
   podeSomarNivel,
+  semBancaPara,
+  situacaoDoAluno,
   sugerir,
+  type ExameFila,
   type FichaAvaliada,
   type FilaNivelamento,
+  type Nivelamento,
   type Nota,
   type Notas,
 } from '../../src/lib/nivelamento'
@@ -58,6 +63,52 @@ describe('nivelamento', () => {
     expect(fichaDoPlano(itens, 'av')).toBeNull()
   })
 
+  it('mostra uma situação por vez, a mais urgente', () => {
+    const i = (situacao: string, na_frente: number | null = null) => ({ situacao, na_frente, veredito: null })
+    const n = (inscricoes: object[], mais: object = {}) =>
+      ({
+        data: '2027-03-14', inscricoes_de: '2027-03-08', inscricoes_ate: '2027-03-12',
+        resultado_em: null, inscricoes, ...mais,
+      }) as unknown as Nivelamento
+    const tipo = (x: Nivelamento, hoje: string) => situacaoDoAluno(x, hoje).tipo
+    expect(tipo(n([]), '2027-03-07')).toBe('nada')
+    expect(tipo(n([]), '2027-03-12')).toBe('abertas')
+    expect(tipo(n([]), '2027-03-13')).toBe('nada')
+    expect(tipo(n([i('inscrito')]), '2027-03-13')).toBe('inscrito')
+    expect(tipo(n([i('inscrito')]), '2027-03-14')).toBe('chegar')
+    expect(tipo(n([i('inscrito')]), '2027-03-15')).toBe('nada')
+    expect(situacaoDoAluno(n([i('na_fila', 4), i('na_fila', 1)]), '2027-03-14')).toMatchObject({
+      tipo: 'fila', inscricao: { na_frente: 1 },
+    })
+    expect(tipo(n([i('na_fila', 0), i('chamado')]), '2027-03-14')).toBe('vez')
+    expect(tipo(n([i('avaliado')]), '2027-03-14')).toBe('avaliado')
+    const liberado = { resultado_em: '2027-03-14T21:00:00Z' }
+    expect(tipo(n([i('avaliado')], liberado), '2027-03-14')).toBe('resultado')
+    expect(tipo(n([i('ausente')], liberado), '2027-03-14')).toBe('nada')
+
+    // Na tela Hoje: some depois de uma semana, e o meu cala os convites
+    const no = (dia: string, lista: Nivelamento[]) => cartoesDeHoje(lista, new Date(`${dia}T15:00:00Z`), dia).length
+    expect(no('2027-03-15', [n([i('avaliado')], liberado)])).toBe(1)
+    expect(no('2027-03-22', [n([i('avaliado')], liberado)])).toBe(0)
+    expect(no('2027-03-22', [n([i('avaliado')])])).toBe(0)
+    expect(no('2027-03-10', [n([]), n([i('inscrito')])])).toBe(1)
+    expect(no('2027-03-10', [n([]), n([])])).toBe(1)
+  })
+
+  it('diz quem a equipe ainda não consegue avaliar', () => {
+    const e = (banca: string, ...papeis: string[][]) =>
+      semBancaPara({
+        banca, examinadores: papeis.map((p, i) => ({ user_id: `${i}`, papeis: p })),
+      } as unknown as ExameFila)
+    const [c, z] = ['Condutor(a)', 'Conduzido(a)']
+    expect(e('dupla')).toEqual([c, z])
+    expect(e('dupla', [c, z])).toEqual([c, z]) // um só não faz dupla consigo mesmo
+    expect(e('dupla', [c], [z])).toEqual([])
+    expect(e('dupla', [c], [c])).toEqual([c, z])
+    expect(e('um', [c])).toEqual([c])
+    expect(e('todos', [c, z])).toEqual([])
+  })
+
   it('dois níveis só se forem vizinhos', () => {
     expect(podeSomarNivel([], 'av')).toBe(true)
     expect(podeSomarNivel(['ini2'], 'ini1')).toBe(true)
@@ -87,7 +138,10 @@ describe('nivelamento', () => {
         equipe: [{ cargo: 'Examinador(a)', inicio: null, fim: '2027-07-01T00:00:00Z' }],
       })
     expect(badges(false)).toHaveLength(1)
-    expect(badges(false)[0]).toMatchObject({ descricao: 'Marcou presença no exame' })
+    expect(badges(false)[0]).toMatchObject({
+      titulo: 'Exame do Iniciante 1',
+      descricao: 'Marcou presença no exame para o Iniciante 2',
+    })
     expect(badges(false)[0].link).toBeUndefined()
     expect(badges(true)[0].link?.para).toBe('/nivelamento/resultado/x')
   })

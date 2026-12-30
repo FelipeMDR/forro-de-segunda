@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AceiteTermos } from '../components/AceiteTermos'
 import { CartaoDivulgacao } from '../components/CartaoDivulgacao'
+import { CartaoNivelamento } from '../components/CartaoNivelamento'
 import { CartaoTrilha } from '../components/CartaoTrilha'
 import { DestaqueRetrospectiva } from '../components/DestaqueRetrospectiva'
 import { Avatar } from '../components/Avatar'
@@ -181,6 +182,8 @@ export function HojePage() {
         {/* Em cima de tudo: só aparece com o semestre encerrado, quando
             já não há aula disputando o lugar com o check-in */}
         <DestaqueRetrospectiva />
+
+        <CartaoNivelamento />
 
         <CartaoCheckin />
 
