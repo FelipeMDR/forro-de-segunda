@@ -31,21 +31,29 @@ describe('favoritosDoSemestreAtual', () => {
 })
 
 describe('podeMudarFavorito', () => {
-  it('só na foto do semestre em andamento', () => {
-    expect(podeMudarFavorito('2027-01-05T22:00:00.000Z', encerramentos)).toBe(true)
-    expect(podeMudarFavorito('2026-09-07T22:00:00.000Z', encerramentos)).toBe(false)
-    expect(podeMudarFavorito('2026-03-02T22:00:00.000Z', encerramentos)).toBe(false)
+  const foto = (criado_em: string, favorito: boolean) => ({ criado_em, favorito })
+
+  it('tirar dos favoritos, só com o semestre da foto em andamento', () => {
+    expect(podeMudarFavorito(foto('2027-01-05T22:00:00.000Z', true), encerramentos)).toBe(true)
+    expect(podeMudarFavorito(foto('2026-09-07T22:00:00.000Z', true), encerramentos)).toBe(false)
+    expect(podeMudarFavorito(foto('2026-03-02T22:00:00.000Z', true), encerramentos)).toBe(false)
+  })
+
+  it('guardar pode sempre, mesmo foto antiga', () => {
+    expect(podeMudarFavorito(foto('2027-01-05T22:00:00.000Z', false), encerramentos)).toBe(true)
+    expect(podeMudarFavorito(foto('2026-03-02T22:00:00.000Z', false), encerramentos)).toBe(true)
+    expect(podeMudarFavorito(foto('2026-03-02T22:00:00.000Z', false), null)).toBe(true)
   })
 
   it('foto no instante do encerramento já é do semestre encerrado', () => {
-    expect(podeMudarFavorito('2026-12-11T22:00:00.000Z', encerramentos)).toBe(false)
+    expect(podeMudarFavorito(foto('2026-12-11T22:00:00.000Z', true), encerramentos)).toBe(false)
   })
 
-  it('sem encerramento nenhum, toda foto pode', () => {
-    expect(podeMudarFavorito('2026-09-07T22:00:00.000Z', [])).toBe(true)
+  it('sem encerramento nenhum, toda favorita pode sair', () => {
+    expect(podeMudarFavorito(foto('2026-09-07T22:00:00.000Z', true), [])).toBe(true)
   })
 
-  it('enquanto não sabe dos encerramentos, não mostra', () => {
-    expect(podeMudarFavorito('2027-01-05T22:00:00.000Z', null)).toBe(false)
+  it('enquanto não sabe dos encerramentos, não deixa tirar', () => {
+    expect(podeMudarFavorito(foto('2027-01-05T22:00:00.000Z', true), null)).toBe(false)
   })
 })

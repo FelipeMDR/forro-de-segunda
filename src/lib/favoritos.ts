@@ -21,18 +21,26 @@ export function favoritosDoSemestreAtual(
   return favoritos.filter((f) => periodoDe(f.criado_em, encerramentos) === atual).length
 }
 
-/**
- * Se o botão de favoritar aparece na foto: só nas do semestre em
- * andamento. Encerrado o semestre, a escolha está feita — um toque sem
- * querer tiraria a foto dos favoritos, e a limpeza dos 4 meses a
- * apagaria de vez. Quem não quer mais a foto exclui a publicação, que
- * pede confirmação.
- *
- * `null` = encerramentos ainda carregando: na dúvida, sem botão.
- */
-export function podeMudarFavorito(
+/** Se a foto é de um semestre já encerrado. `null` = ainda carregando: não se sabe. */
+export function deSemestreEncerrado(
   criadoEm: string,
   encerramentos: string[] | null,
+): boolean | null {
+  return encerramentos && periodoDe(criadoEm, encerramentos) < encerramentos.length
+}
+
+/**
+ * Se o botão de favoritar aparece na foto. Guardar pode sempre; TIRAR
+ * dos favoritos, só com o semestre da foto em andamento: depois dele, um
+ * toque sem querer a deixaria para a limpeza dos 4 meses, que apaga de
+ * vez. Quem não quer mais a foto exclui a publicação, que pede
+ * confirmação.
+ *
+ * Com os encerramentos ainda carregando (`null`), na dúvida não deixa tirar.
+ */
+export function podeMudarFavorito(
+  foto: { criado_em: string; favorito: boolean },
+  encerramentos: string[] | null,
 ): boolean {
-  return encerramentos !== null && periodoDe(criadoEm, encerramentos) === encerramentos.length
+  return !foto.favorito || deSemestreEncerrado(foto.criado_em, encerramentos) === false
 }

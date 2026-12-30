@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { formatRelative } from '../lib/dates'
-import { podeMudarFavorito } from '../lib/favoritos'
-import { REACTION_TYPES, cargoPrincipal, type FeedItem } from '../lib/types'
+import { deSemestreEncerrado, podeMudarFavorito } from '../lib/favoritos'
+import { LIMITE_FAVORITOS, REACTION_TYPES, cargoPrincipal, type FeedItem } from '../lib/types'
 import { Avatar } from './Avatar'
 import { CommentsSheet } from './CommentsSheet'
 import { Icone, IconeMais } from './Icone'
@@ -22,7 +22,7 @@ export function CheckinCard({
 }: {
   item: FeedItem
   onChanged: () => void
-  /** De `useEncerramentos`: foto de semestre encerrado não tem o botão de favoritar. */
+  /** De `useEncerramentos`: favorita de semestre encerrado não tem o botão. */
   encerramentos: string[] | null
   /** Fundo levemente aceso — a publicação aberta a partir de um aviso. */
   destaque?: boolean
@@ -45,6 +45,12 @@ export function CheckinCard({
   useEffect(() => {
     setLegenda(item.legenda)
   }, [item.legenda])
+  // Idem: foto antiga costuma estar além da primeira página do feed, e o
+  // botão precisa sumir assim que ela é guardada
+  const [favorito, setFavorito] = useState(item.favorito)
+  useEffect(() => {
+    setFavorito(item.favorito)
+  }, [item.favorito])
 
   // Só o cargo mais alto vai para o feed — a lista completa fica no perfil
   const cargo = cargoPrincipal(item.autor.cargos)
@@ -119,7 +125,7 @@ export function CheckinCard({
   const podeExcluir = item.user_id === userId || papel === 'organizador'
   // Só o dono favorita: é o arquivo pessoal dele, não uma curtida
   const meuCheckin = item.user_id === userId
-  const mostrarFavorito = meuCheckin && podeMudarFavorito(item.criado_em, encerramentos)
+  const mostrarFavorito = meuCheckin && podeMudarFavorito({ criado_em: item.criado_em, favorito }, encerramentos)
 
   const salvarLegenda = async () => {
     if (rascunho === null || salvandoLegenda) return
@@ -143,16 +149,26 @@ export function CheckinCard({
   }
 
   const favoritar = async () => {
+    const antiga = deSemestreEncerrado(item.criado_em, encerramentos)
     try {
-      await api.setFavorito(item.id, !item.favorito)
+      await api.setFavorito(item.id, !favorito)
+      setFavorito(!favorito)
       toast(
-        item.favorito
+        favorito
           ? 'Tirado dos favoritos'
           : 'Guardado nos favoritos. Essa foto não será arquivada.',
       )
       onChanged()
     } catch (e) {
-      toast((e as Error).message, 'erro')
+      const erro = (e as Error).message
+      // O erro do teto manda desmarcar outra foto, e nas de semestre
+      // encerrado isso não existe mais: lá, só excluindo
+      toast(
+        antiga && erro.includes(`já guardou ${LIMITE_FAVORITOS} fotos`)
+          ? `Você já guardou ${LIMITE_FAVORITOS} fotos do semestre desta. Para guardar outra, só excluindo uma delas.`
+          : erro,
+        'erro',
+      )
     }
   }
 
@@ -308,18 +324,18 @@ export function CheckinCard({
           <button
             type="button"
             onClick={() => void favoritar()}
-            aria-pressed={item.favorito}
-            aria-label={item.favorito ? 'Tirar dos favoritos' : 'Guardar nos favoritos'}
+            aria-pressed={favorito}
+            aria-label={favorito ? 'Tirar dos favoritos' : 'Guardar nos favoritos'}
             title={
-              item.favorito
+              favorito
                 ? 'Guardado no seu perfil — toque para tirar'
                 : 'Guardar no seu perfil (não será arquivado)'
             }
             className={`flex h-11 w-11 items-center justify-center ${
-              item.favorito ? 'text-or-t' : 'text-ink2'
+              favorito ? 'text-or-t' : 'text-ink2'
             }`}
           >
-            <Icone nome="favorito" traco={2} preenchido={item.favorito} />
+            <Icone nome="favorito" traco={2} preenchido={favorito} />
           </button>
         )}
       </div>

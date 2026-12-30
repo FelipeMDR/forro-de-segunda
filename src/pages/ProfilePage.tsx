@@ -305,7 +305,7 @@ export function ProfilePage() {
         guardadosNoSemestre={
           favoritos && encerramentos ? favoritosDoSemestreAtual(favoritos, encerramentos) : null
         }
-        vazio="Toque no marcador de um check-in seu deste semestre no feed para guardar a foto aqui. São 12 por semestre, e elas ficam salvas para sempre — as outras são arquivadas depois de 4 meses."
+        vazio="Toque no marcador de um check-in seu no feed para guardar a foto aqui. São 12 por semestre, e elas ficam salvas para sempre — as outras são arquivadas depois de 4 meses."
       />
 
       <div className="mx-4 mt-6 flex flex-col overflow-hidden rounded-[20px] border border-linha bg-sf">
