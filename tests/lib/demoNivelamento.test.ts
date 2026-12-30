@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DemoApi } from '../../src/lib/demoApi'
-import { aprovados, semDecisao, type Notas } from '../../src/lib/nivelamento'
+import { aprovados, duplasDe, semDecisao, type Notas } from '../../src/lib/nivelamento'
 
 // O modo demo usa o localStorage e lê a foto, que o Node não tem
 beforeEach(() => {
@@ -93,6 +93,9 @@ describe('nivelamento no demo', () => {
 
     // Ana ocupada: sobra só a dupla fictícia, que atende o condutor
     const outro = await api.chamarNivelamento(ini1.id)
+    expect((await api.filaNivelamento(n.id)).exames[0].inscricoes.find((i) => i.id === outro)!.banca).toMatchObject([
+      { nome: 'Lurdes Ciranda', funcao: 'dancando' }, { nome: 'Zé Triângulo', funcao: 'de_fora' },
+    ])
     vi.useFakeTimers({ now: Date.now() + 60_000 })
     const fila = await api.filaNivelamento(n.id)
     expect(fila.exames[0].inscricoes.find((i) => i.id === outro)?.situacao).toBe('avaliado')
@@ -116,5 +119,34 @@ describe('nivelamento no demo', () => {
     await entrar(api, ANA)
     await api.removerNivelamento(id)
     expect((await api.listNivelamentos()).some((n) => n.id === id)).toBe(false)
+  })
+  it('duplas fixas: a chamada não mistura, e trocar uma pessoa deixa a outra sem dupla', async () => {
+    const api = new DemoApi()
+    await entrar(api, ANA)
+    const n = await deHoje(api)
+    const [ini1] = n.exames
+    const exame = async () => (await api.filaNivelamento(n.id)).exames[0]
+    const nomes = async () =>
+      duplasDe((await exame()).examinadores).map((d) => [d.numero, d.condutor.nome, d.conduzido.nome])
+    expect(await nomes()).toEqual([[1, 'Ana Xote', 'Rita Zabumba'], [2, 'Zé Triângulo', 'Lurdes Ciranda']])
+    for (let i = 0; i < 20; i++) {
+      const id = await api.chamarNivelamento(ini1.id)
+      const banca = (await exame()).inscricoes.find((x) => x.id === id)!.banca.map((b) => b.nome).sort()
+      expect([['Ana Xote', 'Rita Zabumba'], ['Lurdes Ciranda', 'Zé Triângulo']]).toContainEqual(banca)
+      await api.moverNaFila(id, 'voltar')
+    }
+    const { examinadores } = await exame()
+    const id = (nome: string) => examinadores.find((x) => x.nome === nome)!.user_id
+    const pedro = (await api.listPerfisPublicos()).find((p) => p.nome === 'Pedro Baião')!
+    await api.definirDupla(ini1.id, id('Ana Xote'), pedro.id, 1)
+    expect(await nomes()).toEqual([[1, 'Ana Xote', 'Pedro Baião'], [2, 'Zé Triângulo', 'Lurdes Ciranda']])
+    expect((await exame()).examinadores.find((x) => x.nome === 'Rita Zabumba')!.dupla).toBeNull()
+    expect((await api.minhasFichasNivelamento(n.id)).exames[0]).toMatchObject({
+      parceiro: { nome: 'Pedro Baião', disponivel: true }, sem_dupla: false,
+    })
+    await api.definirExaminador(ini1.id, pedro.id, [])
+    expect((await api.minhasFichasNivelamento(n.id)).exames[0]).toMatchObject({ parceiro: null, sem_dupla: true })
+    await api.definirDupla(ini1.id, id('Ana Xote'), id('Rita Zabumba'))
+    expect(await nomes()).toEqual([[1, 'Ana Xote', 'Rita Zabumba'], [2, 'Zé Triângulo', 'Lurdes Ciranda']])
   })
 })

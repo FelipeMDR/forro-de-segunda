@@ -6,6 +6,8 @@ import {
   fichaDoPlano,
   notaDoMeio,
   podeSomarNivel,
+  duplaLivre,
+  duplasDe,
   semBancaPara,
   situacaoDoAluno,
   sugerir,
@@ -96,17 +98,27 @@ describe('nivelamento', () => {
   })
 
   it('diz quem a equipe ainda não consegue avaliar', () => {
-    const e = (banca: string, ...papeis: string[][]) =>
-      semBancaPara({
-        banca, examinadores: papeis.map((p, i) => ({ user_id: `${i}`, papeis: p })),
-      } as unknown as ExameFila)
     const [c, z] = ['Condutor(a)', 'Conduzido(a)']
-    expect(e('dupla')).toEqual([c, z])
-    expect(e('dupla', [c, z])).toEqual([c, z]) // um só não faz dupla consigo mesmo
-    expect(e('dupla', [c], [z])).toEqual([])
-    expect(e('dupla', [c], [c])).toEqual([c, z])
-    expect(e('um', [c])).toEqual([c])
-    expect(e('todos', [c, z])).toEqual([])
+    const e = (banca: string, ...gente: Array<[string[], number?]>) => {
+      const examinadores = gente.map(([papeis, dupla], i) => ({
+        user_id: `${i}`, papeis, dupla: dupla ?? null, disponivel: true, ocupado: false,
+      }))
+      return { banca, examinadores } as unknown as ExameFila
+    }
+    expect(semBancaPara(e('dupla'))).toEqual([c, z])
+    expect(semBancaPara(e('dupla', [[c]], [[z]]))).toEqual([c, z]) // estão no exame, mas não são dupla
+    expect(semBancaPara(e('dupla', [[c], 1], [[z], 2]))).toEqual([c, z])
+    expect(semBancaPara(e('dupla', [[c], 1], [[z], 1]))).toEqual([])
+    expect(semBancaPara(e('um', [[c]]))).toEqual([c])
+    expect(semBancaPara(e('todos', [[c, z]]))).toEqual([])
+
+    const { examinadores } = e('dupla', [[z], 2], [[c], 1], [[c], 2], [[z], 1], [[c], 3])
+    const duplas = duplasDe(examinadores)
+    expect(duplas.map((d) => [d.numero, d.condutor.user_id, d.conduzido.user_id])).toEqual([[1, '1', '3'], [2, '2', '0']])
+    expect(duplas.map(duplaLivre)).toEqual([true, true])
+    examinadores[3].disponivel = false
+    examinadores[2].ocupado = true
+    expect(duplasDe(examinadores).map(duplaLivre)).toEqual([false, false])
   })
 
   it('dois níveis só se forem vizinhos', () => {

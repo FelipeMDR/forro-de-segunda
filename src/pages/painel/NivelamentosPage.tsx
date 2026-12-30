@@ -29,11 +29,13 @@ import {
   aprovados,
   BANCAS,
   defExame,
+  duplasDe,
   inscricoesAbertas,
   nomeExame,
   semBancaPara,
   semDecisao,
   VEREDITO,
+  type DuplaFila,
   type ExameFila,
   type FilaNivelamento,
   type InscricaoFila,
@@ -229,17 +231,15 @@ function Equipe({ fila, fazer }: { fila: FilaNivelamento; fazer: Fazer }) {
   return (
     <>
       <Dica>
-        Marque a função que cada examinador faz na dança. Quem dança com o aluno faz a função oposta; quem fica de
-        fora, a mesma.
+        As duplas são fixas: o sorteio escolhe a dupla, e os dois avaliam juntos o dia todo. Quem faz a função oposta à
+        do aluno dança com ele; o outro fica de fora.
       </Dica>
       {fila.exames.map((e) => {
         const falta = semBancaPara(e)
+        if (e.banca === 'dupla') return <Duplas key={e.id} exame={e} fazer={fazer} />
         return (
           <section key={e.id} className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between gap-3">
-              <RotuloSecao>{nomeExame(e.nivel)}</RotuloSecao>
-              <span className="shrink-0 text-[13px] text-ink3">{BANCAS[e.banca].rotulo}</span>
-            </div>
+            <TituloExame exame={e} />
             {falta.length > 0 && (
               <p className="px-1 text-[13px] font-bold leading-snug text-or-t">
                 {e.examinadores.length === 0
@@ -333,6 +333,122 @@ function Equipe({ fila, fazer }: { fila: FilaNivelamento; fazer: Fazer }) {
         }}
       />
     </>
+  )
+}
+
+function TituloExame({ exame }: { exame: ExameFila }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <RotuloSecao>{nomeExame(exame.nivel)}</RotuloSecao>
+      <span className="shrink-0 text-[13px] text-ink3">{BANCAS[exame.banca].rotulo}</span>
+    </div>
+  )
+}
+
+const primeiroNome = (p: { nome: string }) => p.nome.split(' ')[0]
+
+/** As duplas fixas de um exame: montar, trocar uma pessoa, desfazer. */
+function Duplas({ exame, fazer }: { exame: ExameFila; fazer: Fazer }) {
+  const { api } = useAuth()
+  /** O lugar que está sendo preenchido. Sem `par`, é a primeira pessoa de uma dupla nova. */
+  const [vaga, setVaga] = useState<{ papel: PapelDanca; par?: { id: string; nome: string }; numero?: number } | null>(
+    null,
+  )
+  const duplas = duplasDe(exame.examinadores)
+  const emDupla = duplas.flatMap((d) => [d.condutor.user_id, d.conduzido.user_id])
+  const soltos = exame.examinadores.filter((x) => !emDupla.includes(x.user_id))
+
+  const lugar = (d: DuplaFila, papel: PapelDanca) => {
+    const [quem, par] = papel === 'Condutor(a)' ? [d.condutor, d.conduzido] : [d.conduzido, d.condutor]
+    return (
+      <LinhaPessoa
+        avatar={<Avatar nome={quem.nome} url={quem.avatar_url} tamanho={38} />}
+        nome={quem.nome}
+        sub={papel}
+        seta={false}
+        direita={<span className="shrink-0 text-[13px] font-bold text-ink2">Trocar</span>}
+        onClick={() => setVaga({ papel, par: { id: par.user_id, nome: par.nome }, numero: d.numero })}
+      />
+    )
+  }
+  return (
+    <section className="flex flex-col gap-2">
+      <TituloExame exame={exame} />
+      {duplas.length === 0 && (
+        <p className="px-1 text-[13px] font-bold leading-snug text-or-t">Monte a primeira dupla deste exame.</p>
+      )}
+      {duplas.map((d) => (
+        <div key={d.numero} className={CARTAO}>
+          <div className="flex items-center justify-between">
+            <span className="px-2 text-[15px] font-extrabold">Dupla {d.numero}</span>
+            <BotaoIcone
+              icone="fechar"
+              rotulo={`Tirar a dupla ${d.numero} deste exame`}
+              tamanhoIcone={18}
+              onClick={() =>
+                void fazer(async () => {
+                  await api.definirExaminador(exame.id, d.condutor.user_id, [])
+                  await api.definirExaminador(exame.id, d.conduzido.user_id, [])
+                }, `${primeiroNome(d.condutor)} e ${primeiroNome(d.conduzido)} saíram do exame`)
+              }
+            />
+          </div>
+          <div className="[&>:last-child]:border-none">
+            {lugar(d, 'Condutor(a)')}
+            {lugar(d, 'Conduzido(a)')}
+          </div>
+        </div>
+      ))}
+      {soltos.length > 0 && (
+        <div className={CARTAO}>
+          <span className="px-2 pt-1 text-[15px] font-extrabold">Sem dupla</span>
+          <span className="px-2 pb-1 text-[13px] leading-snug text-or-t">
+            Fora do sorteio até entrar numa dupla.
+          </span>
+          {soltos.map((x) => (
+            <div key={x.user_id} className="flex items-center gap-3 border-b border-linha p-2 last:border-none">
+              <Avatar nome={x.nome} url={x.avatar_url} tamanho={38} />
+              <span className="min-w-0 flex-1 truncate text-base font-extrabold">{x.nome}</span>
+              <BotaoIcone
+                icone="fechar"
+                rotulo={`Tirar ${x.nome} deste exame`}
+                tamanhoIcone={18}
+                onClick={() =>
+                  void fazer(() => api.definirExaminador(exame.id, x.user_id, []), `${x.nome} saiu do exame`)
+                }
+              />
+            </div>
+          ))}
+        </div>
+      )}
+      <BotaoSuave onClick={() => setVaga({ papel: 'Condutor(a)' })}>
+        <Icone nome="mais" tamanho={18} />
+        Montar dupla
+      </BotaoSuave>
+
+      <EscolherPessoa
+        // Do primeiro para o segundo nome a lista volta ao topo
+        key={vaga?.par?.id}
+        aberta={vaga !== null}
+        titulo={
+          vaga?.par
+            ? `${vaga.papel} na dupla com ${primeiroNome(vaga.par)}`
+            : 'Quem é o condutor(a) da dupla?'
+        }
+        excluir={[...emDupla, ...(vaga?.par ? [vaga.par.id] : [])]}
+        onFechar={() => setVaga(null)}
+        onEscolher={(p) => {
+          if (!vaga?.par) return setVaga({ papel: 'Conduzido(a)', par: p })
+          const { papel, par, numero } = vaga
+          setVaga(null)
+          const [condutor, conduzido] = papel === 'Condutor(a)' ? [p.id, par.id] : [par.id, p.id]
+          void fazer(
+            () => api.definirDupla(exame.id, condutor, conduzido, numero),
+            `${primeiroNome(par)} e ${primeiroNome(p)} são uma dupla`,
+          )
+        }}
+      />
+    </section>
   )
 }
 

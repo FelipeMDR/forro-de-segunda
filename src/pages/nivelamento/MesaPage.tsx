@@ -25,6 +25,7 @@ import { toISODate } from '../../lib/dates'
 import { useLembrado } from '../../lib/memoriaTelas'
 import {
   defExame,
+  duplasDe,
   nomeExame,
   type AcaoFila,
   type FilaNivelamento,
@@ -85,7 +86,17 @@ export function MesaPage() {
   const com = (s: SituacaoInscricao) => exame.inscricoes.filter((i) => i.situacao === s)
   const naFila = com('na_fila')
   const chamados = com('chamado')
-  const livres = exame.examinadores.filter((x) => x.disponivel && !x.ocupado).length
+  /** Quem o sorteio escolhe: as duplas fixas ou, nos outros exames, cada pessoa. */
+  const bancas =
+    exame.banca === 'dupla'
+      ? duplasDe(exame.examinadores).map((d) => ({
+          id: `${d.numero}`,
+          pessoas: [d.condutor, d.conduzido],
+          sub: `Dupla ${d.numero}`,
+        }))
+      : exame.examinadores.map((x) => ({ id: x.user_id, pessoas: [x], sub: x.papeis.join(' e ') }))
+  const livres = bancas.filter((b) => b.pessoas.every((x) => x.disponivel && !x.ocupado)).length
+  const [uma, varias] = exame.banca === 'dupla' ? ['dupla', 'duplas'] : ['examinador', 'examinadores']
   const chamado = exame.inscricoes.find((i) => i.id === anuncio?.id && i.situacao === 'chamado')
   /** Quem chegou antes do chamado e ficou: não havia banca livre para a função. */
   const pulado = chamado && !anuncio?.escolhido && naFila.find((i) => i.chegou_em! < chamado.chegou_em!)
@@ -118,7 +129,7 @@ export function MesaPage() {
       .then(setPessoas)
       .catch((e) => toast((e as Error).message, 'erro'))
 
-  const primeiro = (i: InscricaoFila) => i.nome.split(' ')[0]
+  const primeiro = (i: { nome: string }) => i.nome.split(' ')[0]
   const acoes = !menu
     ? []
     : menu.situacao === 'na_fila'
@@ -201,9 +212,9 @@ export function MesaPage() {
               Chamar próximo
             </BotaoAcao>
             <span className="px-1 text-center text-[13px] text-ink3">
-              {exame.examinadores.length === 0
-                ? 'Este exame ainda não tem examinadores'
-                : `${livres} de ${exame.examinadores.length} examinadores livres`}
+              {bancas.length === 0
+                ? `Este exame ainda não tem ${varias}`
+                : `${livres} de ${bancas.length} ${bancas.length === 1 ? `${uma} livre` : `${varias} livres`}`}
             </span>
           </div>
         )}
@@ -242,21 +253,33 @@ export function MesaPage() {
           </p>
         )}
 
-        {exame.examinadores.length > 0 && (
+        {bancas.length > 0 && (
           <section className="flex flex-col gap-1">
-            <RotuloSecao>Examinadores</RotuloSecao>
-            {exame.examinadores.map((x) => (
-              <div key={x.user_id} className="flex min-h-[54px] items-center gap-3 border-b border-linha p-2">
-                <Avatar nome={x.nome} url={x.avatar_url} tamanho={36} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-[15px] font-extrabold">{x.nome}</span>
-                  <span className="truncate text-[13px] text-ink3">{x.papeis.join(' e ')}</span>
-                </span>
-                <Etiqueta cor={x.ocupado ? 'azul' : x.disponivel ? 'verde' : 'chip'}>
-                  {x.ocupado ? 'Avaliando' : x.disponivel ? 'Livre' : 'Em pausa'}
-                </Etiqueta>
-              </div>
-            ))}
+            <RotuloSecao>{exame.banca === 'dupla' ? 'Duplas' : 'Examinadores'}</RotuloSecao>
+            {bancas.map(({ id, pessoas, sub }) => {
+              const ocupada = pessoas.some((x) => x.ocupado)
+              const emPausa = pessoas.filter((x) => !x.disponivel)
+              return (
+                <div key={id} className="flex min-h-[54px] items-center gap-3 border-b border-linha p-2">
+                  <span className="flex shrink-0 -space-x-2.5">
+                    {pessoas.map((x) => (
+                      <Avatar key={x.user_id} nome={x.nome} url={x.avatar_url} tamanho={36} />
+                    ))}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-[15px] font-extrabold">
+                      {pessoas.length > 1 ? pessoas.map(primeiro).join(' e ') : pessoas[0].nome}
+                    </span>
+                    <span className="truncate text-[13px] text-ink3">
+                      {pessoas.length > 1 && emPausa.length === 1 ? `${primeiro(emPausa[0])} está em pausa` : sub}
+                    </span>
+                  </span>
+                  <Etiqueta cor={ocupada ? 'azul' : emPausa.length ? 'chip' : 'verde'}>
+                    {ocupada ? 'Avaliando' : emPausa.length ? 'Em pausa' : 'Livre'}
+                  </Etiqueta>
+                </div>
+              )
+            })}
           </section>
         )}
       </div>

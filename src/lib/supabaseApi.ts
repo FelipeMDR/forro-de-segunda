@@ -2702,6 +2702,12 @@ export class SupabaseApi implements ForroApi {
     await this.nivelamento('nivelamento_examinador', { p_exame: exameId, p_user: userId, p_papeis: papeis })
   }
 
+  async definirDupla(exameId: string, condutorId: string, conduzidoId: string, numero?: number) {
+    await this.nivelamento('nivelamento_dupla', {
+      p_exame: exameId, p_condutor: condutorId, p_conduzido: conduzidoId, p_numero: numero ?? null,
+    })
+  }
+
   async definirMesa(id: string, userIds: string[]) {
     ok(await this.sb.from('nivelamentos').update({ mesa: userIds }).eq('id', id))
   }

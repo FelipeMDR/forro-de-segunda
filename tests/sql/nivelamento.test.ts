@@ -22,6 +22,7 @@ const FICHA = {
 const NOTAS = { c1: 3, c2: 2 }
 /** Examinadores a mais, além de prof e prof2. */
 const PROF3 = '00000000-0000-0000-0000-0000000000d3'
+const PROF4 = '00000000-0000-0000-0000-0000000000d4'
 const MESA = '00000000-0000-0000-0000-0000000000f1'
 
 /** Migração 053: inscrição, fila, sorteio, ficha e quem vê o quê. */
@@ -59,6 +60,17 @@ describe('dia do nivelamento', () => {
     )
   const examinador = (nivel: string, uid: string, papeis: string[]) =>
     rpc(IDS.org, 'nivelamento_examinador', [exame[nivel], uid, papeis])
+  const dupla = (nivel: string, condutor: string, conduzido: string, numero: number | null = null) =>
+    rpc(IDS.org, 'nivelamento_dupla', [exame[nivel], condutor, conduzido, numero])
+  /** { número: [condutor, conduzido] }; em 0, quem está sem dupla. */
+  const duplas = async (nivel: string) => {
+    const { rows } = await db.query<{ n: number; quem: string[] }>(
+      `select coalesce(dupla, 0) as n, array_agg(user_id::text order by papeis, user_id) as quem
+       from nivelamento_examinadores where exame_id = $1 group by 1`,
+      [exame[nivel]],
+    )
+    return Object.fromEntries(rows.map((r) => [r.n, r.quem]))
+  }
   const inscrever = async (uid: string, nivel: string, papel: string) => {
     await rpc(uid, 'nivelamento_inscrever', [exame[nivel], papel])
     return (
@@ -98,7 +110,7 @@ describe('dia do nivelamento', () => {
     await pessoa(db, IDS.org, 'Olga', { organizador: true })
     for (const [id, nome] of [
       [IDS.a, 'Ana'], [IDS.b, 'Bia'], [IDS.c, 'Caio'],
-      [IDS.prof, 'Paulo'], [IDS.prof2, 'Rita'], [PROF3, 'Tito'], [MESA, 'Mel'],
+      [IDS.prof, 'Paulo'], [IDS.prof2, 'Rita'], [PROF3, 'Tito'], [PROF4, 'Zeca'], [MESA, 'Mel'],
     ])
       await pessoa(db, id, nome)
     niv = await salvar()
@@ -156,28 +168,66 @@ describe('dia do nivelamento', () => {
 
   describe('chamada e sorteio', () => {
     it('dupla: dança quem faz a função oposta, de fora quem faz a mesma', async () => {
-      await examinador('ini1', IDS.prof, [COND])
-      await examinador('ini1', IDS.prof2, [CONDZ])
-      const id = await inscrever(IDS.a, 'ini1', COND)
+      await dupla('ini1', IDS.prof, IDS.prof2)
+      const [ana, bia] = [await inscrever(IDS.a, 'ini1', COND), await inscrever(IDS.b, 'ini1', CONDZ)]
       await foto(IDS.a)
-      expect(await chamar('ini1')).toBe(id)
-      expect(await banca(id)).toEqual([
+      expect(await chamar('ini1')).toBe(ana)
+      expect(await banca(ana)).toEqual([
         { user_id: IDS.prof2, funcao: 'dancando' },
         { user_id: IDS.prof, funcao: 'de_fora' },
       ])
+      // A mesma dupla atende a outra função: só troca quem dança
+      await rpc(IDS.org, 'nivelamento_mover', [ana, 'ausente'])
+      await foto(IDS.b)
+      expect(await chamar('ini1')).toBe(bia)
+      expect(await banca(bia)).toEqual([
+        { user_id: IDS.prof, funcao: 'dancando' },
+        { user_id: IDS.prof2, funcao: 'de_fora' },
+      ])
     })
 
-    it('quem faz os dois papéis não é gasto dançando se só ele serve para ficar de fora', async () => {
-      await examinador('ini1', IDS.prof, [COND, CONDZ])
-      await examinador('ini1', IDS.prof2, [CONDZ])
+    it('duplas são fixas: o sorteio nunca mistura uma com a outra', async () => {
+      await dupla('ini1', IDS.prof, IDS.prof2)
+      await dupla('ini1', PROF3, PROF4)
+      const pares = [[IDS.prof, IDS.prof2], [PROF3, PROF4]].map((d) => d.sort().join())
       const id = await inscrever(IDS.a, 'ini1', COND)
+      const outra = await inscrever(IDS.b, 'ini1', CONDZ)
       await foto(IDS.a)
-      // Com escolha em separado, isto falharia em metade das vezes
-      for (let i = 0; i < 8; i++) {
+      const quem = async (i: string) => (await banca(i)).map((b) => b.user_id).sort().join()
+      const saiu = new Set<string>()
+      // Sorteando pessoa por pessoa, passar aqui 16 vezes seria uma chance em 65 mil
+      for (let i = 0; i < 16; i++) {
         await chamar('ini1')
-        expect((await banca(id)).map((b) => b.user_id)).toEqual([IDS.prof2, IDS.prof])
+        saiu.add(await quem(id))
         await rpc(IDS.org, 'nivelamento_mover', [id, 'voltar'])
       }
+      expect([...saiu].sort()).toEqual([...pares].sort())
+      // Com uma dupla ocupada, a próxima pessoa vai para a outra, inteira
+      await foto(IDS.b)
+      await chamar('ini1')
+      expect(await chamar('ini1')).toBe(outra)
+      expect([await quem(id), await quem(outra)].sort()).toEqual([...pares].sort())
+    })
+
+    it('a dupla espera junto: em pausa ou sem par, ninguém dela é sorteado', async () => {
+      await dupla('ini1', IDS.prof, IDS.prof2)
+      await inscrever(IDS.a, 'ini1', COND)
+      await foto(IDS.a)
+      type Minhas = { exames: Array<{ parceiro: object | null; sem_dupla: boolean }> }
+      const minhas = async (uid: string) => (await rpc<Minhas>(uid, 'nivelamento_minhas_fichas', [niv])).exames
+      await rpc(IDS.prof, 'nivelamento_disponivel', [niv, false])
+      await expect(chamar('ini1')).rejects.toThrow('Nenhuma banca livre')
+      expect(await minhas(IDS.prof2)).toMatchObject([
+        { parceiro: { user_id: IDS.prof, nome: 'Paulo', disponivel: false }, sem_dupla: false },
+      ])
+      await rpc(IDS.prof, 'nivelamento_disponivel', [niv, true])
+      await examinador('ini1', IDS.prof, [])
+      await examinador('ini1', PROF3, [COND]) // livre, mas não é par de ninguém
+      await expect(chamar('ini1')).rejects.toThrow('Nenhuma banca livre')
+      expect(await minhas(IDS.prof2)).toMatchObject([{ parceiro: null, sem_dupla: true }])
+      expect(await minhas(PROF3)).toMatchObject([{ parceiro: null, sem_dupla: true }])
+      await dupla('ini1', PROF3, IDS.prof2)
+      await chamar('ini1')
     })
 
     it('pula quem não pode ser atendido agora e respeita a ordem de chegada', async () => {
@@ -199,8 +249,7 @@ describe('dia do nivelamento', () => {
     })
 
     it('ninguém é sorteado para si, em pausa, nem em duas avaliações ao mesmo tempo', async () => {
-      await examinador('ini1', IDS.prof, [COND, CONDZ])
-      await examinador('ini1', IDS.prof2, [COND, CONDZ])
+      await dupla('ini1', IDS.prof, IDS.prof2)
       await examinador('ini2', IDS.prof, [COND, CONDZ])
       await inscrever(IDS.a, 'ini1', COND)
       await inscrever(IDS.b, 'ini2', COND)
@@ -246,8 +295,11 @@ describe('dia do nivelamento', () => {
 
   describe('ficha e resultado', () => {
     async function naBanca(nivel: 'ini1' | 'ini2' | 'av') {
-      await examinador(nivel, IDS.prof, [COND])
-      await examinador(nivel, IDS.prof2, [CONDZ])
+      if (nivel === 'ini1') await dupla(nivel, IDS.prof, IDS.prof2)
+      else {
+        await examinador(nivel, IDS.prof, [COND])
+        await examinador(nivel, IDS.prof2, [CONDZ])
+      }
       const id = await inscrever(IDS.a, nivel, COND)
       await foto(IDS.a)
       await chamar(nivel)
@@ -361,6 +413,26 @@ describe('dia do nivelamento', () => {
         { cargo: 'Examinador(a)' },
       ])
       expect((await db.query(`select 1 from nivelamento_examinadores`)).rows).toHaveLength(0)
+    })
+
+    it('monta, troca e desfaz duplas sem deixar ninguém em duas', async () => {
+      await expect(rpc(IDS.a, 'nivelamento_dupla', [exame.ini1, IDS.a, IDS.b, null])).rejects.toThrow('Só a organização')
+      await expect(dupla('ini1', IDS.prof, IDS.prof)).rejects.toThrow('duas pessoas')
+      await dupla('ini1', IDS.prof, IDS.prof2)
+      await dupla('ini1', PROF3, PROF4)
+      expect(await duplas('ini1')).toEqual({ 1: [IDS.prof, IDS.prof2], 2: [PROF3, PROF4] })
+      expect((await db.query(`select 1 from profile_cargos where cargo = 'Examinador(a)'`)).rows).toHaveLength(4)
+      // Troca uma pessoa: o número fica, e quem saiu continua no exame sem dupla
+      await dupla('ini1', IDS.prof, IDS.a, 1)
+      expect(await duplas('ini1')).toEqual({ 0: [IDS.prof2], 1: [IDS.prof, IDS.a], 2: [PROF3, PROF4] })
+      // Puxar alguém de outra dupla desfaz a outra, e o número dela volta a valer
+      await dupla('ini1', IDS.prof, PROF4, 1)
+      expect(await duplas('ini1')).toMatchObject({ 1: [IDS.prof, PROF4], 2: [PROF3] })
+      await dupla('ini1', PROF3, IDS.prof2)
+      expect(await duplas('ini1')).toEqual({ 0: [IDS.a], 1: [IDS.prof, PROF4], 2: [PROF3, IDS.prof2] })
+      // Trocar as funções dentro da mesma dupla também vale
+      await dupla('ini1', PROF4, IDS.prof, 1)
+      expect((await duplas('ini1'))[1]).toEqual([PROF4, IDS.prof])
     })
 
     it('não tira exame com inscritos nem troca a ficha de quem já foi chamado', async () => {

@@ -2602,6 +2602,9 @@ export class DemoApi implements ForroApi {
   definirExaminador(exameId: string, userId: string, papeis: PapelDanca[]) {
     return this.nivelamento((n) => n.definirExaminador(exameId, userId, papeis))
   }
+  definirDupla(exameId: string, condutorId: string, conduzidoId: string, numero?: number) {
+    return this.nivelamento((n) => n.definirDupla(exameId, condutorId, conduzidoId, numero))
+  }
   definirMesa(id: string, userIds: string[]) {
     return this.nivelamento((n) => n.definirMesa(id, userIds))
   }

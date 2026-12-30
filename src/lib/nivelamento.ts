@@ -26,7 +26,7 @@ export const nomeExame = (nivel: NivelExame) => `${defExame(nivel).de} → ${def
 /** Quem avalia cada pessoa. */
 export type TipoBanca = 'um' | 'dupla' | 'todos'
 export const BANCAS: Record<TipoBanca, { rotulo: string; descricao: string }> = {
-  dupla: { rotulo: 'Dupla', descricao: 'Um dança na função oposta, outro fica de fora na mesma. Uma ficha só.' },
+  dupla: { rotulo: 'Dupla', descricao: 'Duplas fixas, montadas por vocês. Um dança, o outro fica de fora. Uma ficha só.' },
   um: { rotulo: 'Só quem dança', descricao: 'Um examinador, na função oposta à do aluno.' },
   todos: { rotulo: 'Todos', descricao: 'O grupo inteiro avalia, cada um com a sua ficha. Vale a nota do meio.' },
 }
@@ -114,6 +114,13 @@ export interface ExaminadorFila extends PessoaNivelamento {
   papeis: PapelDanca[]
   disponivel: boolean
   ocupado: boolean
+  /** O número da dupla fixa; null = sem dupla. */
+  dupla: number | null
+}
+export interface DuplaFila {
+  numero: number
+  condutor: ExaminadorFila
+  conduzido: ExaminadorFila
 }
 export interface ExameFila extends ExameResumo {
   conceitos: number
@@ -148,8 +155,15 @@ export interface MinhasFichas {
   resultado_em: string | null
   /** false = em pausa, fora do sorteio. */
   disponivel: boolean
-  exames: Array<ExameResumo & { ficha: FichaModelo }>
+  exames: ExameQueAvalio[]
   avaliacoes: Avaliacao[]
+}
+export interface ExameQueAvalio extends ExameResumo {
+  ficha: FichaModelo
+  /** Com quem faz dupla fixa; null fora dos exames em dupla. */
+  parceiro: (PessoaNivelamento & { disponivel: boolean }) | null
+  /** O exame é em dupla e ainda falta a sua: fica fora do sorteio. */
+  sem_dupla: boolean
 }
 
 export interface ResultadoNivelamento {
@@ -329,17 +343,29 @@ export function aprovados(f: FilaNivelamento): Aprovado[] {
   )
 }
 
+/** As duplas fixas de um exame. Quem perdeu o par não forma dupla. */
+export function duplasDe(examinadores: ExaminadorFila[]): DuplaFila[] {
+  const na = (numero: number, papel: PapelDanca) =>
+    examinadores.find((x) => x.dupla === numero && x.papeis[0] === papel)
+  return [...new Set(examinadores.flatMap((x) => x.dupla ?? []))]
+    .sort((a, b) => a - b)
+    .flatMap((numero) => {
+      const [condutor, conduzido] = [na(numero, 'Condutor(a)'), na(numero, 'Conduzido(a)')]
+      return condutor && conduzido ? [{ numero, condutor, conduzido }] : []
+    })
+}
+export const duplaLivre = ({ condutor, conduzido }: DuplaFila) =>
+  [condutor, conduzido].every((x) => x.disponivel && !x.ocupado)
+
 /**
- * Quem a equipe de um exame ainda não consegue atender. Dança a função
- * oposta à do aluno; na dupla, outra pessoa fica de fora na mesma função.
+ * Quem a equipe de um exame ainda não consegue atender: dança a função
+ * oposta à do aluno. Uma dupla tem as duas funções e atende qualquer um.
  */
 export function semBancaPara(e: Pick<ExameFila, 'banca' | 'examinadores'>): PapelDanca[] {
-  const fazem = (p: PapelDanca) => e.examinadores.filter((x) => x.papeis.includes(p)).map((x) => x.user_id)
-  return PAPEIS_DANCA.filter((papel) => {
-    const oposto = fazem(papel === 'Condutor(a)' ? 'Conduzido(a)' : 'Condutor(a)')
-    if (e.banca !== 'dupla') return oposto.length === 0
-    return !oposto.some((d) => fazem(papel).some((f) => f !== d))
-  })
+  if (e.banca === 'dupla') return duplasDe(e.examinadores).length ? [] : PAPEIS_DANCA
+  return PAPEIS_DANCA.filter(
+    (papel) => !e.examinadores.some((x) => x.papeis.some((p) => p !== papel)),
+  )
 }
 
 /** O que impede de liberar: ainda em avaliação ou em conversa. */

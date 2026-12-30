@@ -71,7 +71,13 @@ it('o dia inteiro pela SupabaseApi, da criação ao resultado', async () => {
   })
   const [exame] = (await api.filaNivelamento(id)).exames
   await api.definirExaminador(exame.id, IDS.prof, ['Condutor(a)'])
-  await api.definirExaminador(exame.id, IDS.prof2, ['Conduzido(a)'])
+  await api.definirDupla(exame.id, IDS.prof, IDS.a)
+  await api.definirDupla(exame.id, IDS.prof, IDS.prof2, 1)
+  await api.definirExaminador(exame.id, IDS.a, [])
+  expect((await api.filaNivelamento(id)).exames[0].examinadores).toMatchObject([
+    { nome: 'Paulo', papeis: ['Condutor(a)'], dupla: 1 },
+    { nome: 'Rita', papeis: ['Conduzido(a)'], dupla: 1 },
+  ])
   await api.adicionarNaFila(exame.id, IDS.b, 'Condutor(a)')
 
   quem = IDS.a
@@ -93,6 +99,7 @@ it('o dia inteiro pela SupabaseApi, da criação ao resultado', async () => {
   await api.decidirNivelamento(chamada, 'aprovado')
   expect(await api.minhasFichasNivelamento(id)).toMatchObject({
     disponivel: false,
+    exames: [{ parceiro: { nome: 'Rita', disponivel: true }, sem_dupla: false }],
     avaliacoes: [{ veredito: 'aprovado', fichas: [{ notas: { c1: 3 } }, { notas: { c1: 3 } }] }],
   })
 

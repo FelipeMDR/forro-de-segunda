@@ -41,7 +41,13 @@ export interface EstadoNivelamento {
     Pick<Nivelamento, 'id' | 'nome' | 'data' | 'inscricoes_de' | 'inscricoes_ate' | 'resultado_em'> & { mesa: string[] }
   >
   exames: Array<ExameResumo & { nivelamento_id: string; ficha: FichaModelo }>
-  examinadores: Array<{ exame_id: string; user_id: string; papeis: PapelDanca[]; disponivel: boolean }>
+  examinadores: Array<{
+    exame_id: string
+    user_id: string
+    papeis: PapelDanca[]
+    disponivel: boolean
+    dupla: number | null
+  }>
   inscricoes: Array<{
     id: string
     exame_id: string
@@ -112,6 +118,7 @@ export function semearNivelamento(
 
   const rita = pessoa('Rita Zabumba')
   const ze = pessoa('Zé Triângulo')
+  const lurdes = pessoa('Lurdes Ciranda')
   const rosa = pessoa('Rosa Fulô')
   const chico = pessoa('Chico Baião')
 
@@ -120,11 +127,18 @@ export function semearNivelamento(
   const ini1 = exame(atual, 'ini1', '09:00', 'dupla')
   const ini2 = exame(atual, 'ini2', '10:00', 'dupla')
   const av = exame(atual, 'av', '11:00', 'todos')
-  const grupo = (exame_id: string, lista: Array<[string, PapelDanca[]]>) =>
-    lista.forEach(([user_id, papeis]) => e.examinadores.push({ exame_id, user_id, papeis, disponivel: true }))
-  grupo(ini1, [[quem.organizadora, [CONDUTOR, CONDUZIDO]], [rita, [CONDUZIDO]], [ze, [CONDUTOR]]])
-  grupo(ini2, [[rosa, [CONDUZIDO]], [chico, [CONDUTOR]]])
-  grupo(av, [[quem.organizadora, [CONDUTOR, CONDUZIDO]], [rosa, [CONDUZIDO]], [chico, [CONDUTOR]]])
+  const naEquipe = (exame_id: string, user_id: string, papeis: PapelDanca[], dupla: number | null = null) =>
+    e.examinadores.push({ exame_id, user_id, papeis, disponivel: true, dupla })
+  const duplas = (exame_id: string, lista: Array<[string, string]>) =>
+    lista.forEach(([condutor, conduzido], i) => {
+      naEquipe(exame_id, condutor, [CONDUTOR], i + 1)
+      naEquipe(exame_id, conduzido, [CONDUZIDO], i + 1)
+    })
+  duplas(ini1, [[quem.organizadora, rita], [ze, lurdes]])
+  duplas(ini2, [[chico, rosa]])
+  naEquipe(av, quem.organizadora, [CONDUTOR, CONDUZIDO])
+  naEquipe(av, rosa, [CONDUZIDO])
+  naEquipe(av, chico, [CONDUTOR])
   inscrito(ini1, pessoa('Bento Sanfona'), CONDUTOR, 40)
   inscrito(ini1, pessoa('Lia Ganzá'), CONDUZIDO, 32)
   inscrito(ini1, pessoa('Tonho Agogô'), CONDUTOR, 21)
@@ -324,7 +338,7 @@ export class NivelamentoDemo {
           .filter((y) => y.exame_id === x.id)
           .map((y) => ({
             ...this.pessoa(y.user_id), papeis: y.papeis, disponivel: y.disponivel,
-            ocupado: this.ocupado(y.user_id, id),
+            ocupado: this.ocupado(y.user_id, id), dupla: y.dupla,
           }))
           .sort((a, b) => a.nome.localeCompare(b.nome)),
         inscricoes: this.e.inscricoes
@@ -364,7 +378,7 @@ export class NivelamentoDemo {
     )
   }
 
-  /** Espelha `nivelamento_sortear`: a dupla sai junta, quem avaliou menos vem antes. */
+  /** Espelha `nivelamento_sortear`: as duplas são fixas, e quem avaliou menos vem antes. */
   private sortear(
     exame: EstadoNivelamento['exames'][number], aluno: string, papel: PapelDanca,
   ): Array<[string, MembroBanca['funcao']]> | null {
@@ -375,13 +389,15 @@ export class NivelamentoDemo {
         x.exame_id === exame.id && x.disponivel && x.user_id !== aluno &&
         !this.ocupado(x.user_id, exame.nivelamento_id),
     )
-    const dancam = livres.filter((x) => x.papeis.includes(oposto)).map((x) => x.user_id)
+    const dancam = livres.filter((x) => x.papeis.includes(oposto))
     const opcoes =
       exame.banca === 'dupla'
         ? dancam.flatMap((d) =>
-            livres.filter((f) => f.user_id !== d && f.papeis.includes(papel)).map((f) => [d, f.user_id]),
+            livres
+              .filter((f) => d.dupla !== null && f.dupla === d.dupla && f.papeis.includes(papel))
+              .map((f) => [d.user_id, f.user_id]),
           )
-        : dancam.map((d) => [d])
+        : dancam.map((d) => [d.user_id])
     const [escolhida] = opcoes
       .map((quem) => ({ quem, peso: quem.reduce((s, u) => s + carga(u), 0) + Math.random() / 2 }))
       .sort((a, b) => a.peso - b.peso)
@@ -426,7 +442,17 @@ export class NivelamentoDemo {
     return {
       nome: n.nome, data: n.data, resultado_em: n.resultado_em,
       disponivel: grupos.some((g) => g.disponivel && exames.some((x) => x.id === g.exame_id)),
-      exames: exames.map(({ nivelamento_id: _n, ...x }) => x),
+      exames: exames.map(({ nivelamento_id: _n, ...x }) => {
+        const eu = x.banca === 'dupla' ? grupos.find((g) => g.exame_id === x.id) : undefined
+        const par =
+          eu?.dupla &&
+          this.e.examinadores.find((y) => y.exame_id === x.id && y.dupla === eu.dupla && y.user_id !== uid)
+        return {
+          ...x,
+          parceiro: par ? { ...this.pessoa(par.user_id), disponivel: par.disponivel } : null,
+          sem_dupla: Boolean(eu && !par),
+        }
+      }),
       avaliacoes: minhas
         .filter((i) => exames.some((x) => x.id === i.exame_id))
         .sort((a, b) => b.chamado_em!.localeCompare(a.chamado_em!))
@@ -526,10 +552,28 @@ export class NivelamentoDemo {
       this.e.examinadores = this.e.examinadores.filter((x) => x !== atual)
       return
     }
-    if (atual) atual.papeis = papeis
-    else this.e.examinadores.push({ exame_id: exameId, user_id: userId, papeis, disponivel: true })
-    const perfil = this.ctx.perfil(userId)
+    this.porNaEquipe(exameId, userId, papeis, null)
+  }
+  private porNaEquipe(exame_id: string, user_id: string, papeis: PapelDanca[], dupla: number | null) {
+    const atual = this.e.examinadores.find((x) => x.exame_id === exame_id && x.user_id === user_id)
+    if (atual) Object.assign(atual, { papeis, dupla })
+    else this.e.examinadores.push({ exame_id, user_id, papeis, disponivel: true, dupla })
+    const perfil = this.ctx.perfil(user_id)
     if (perfil && !perfil.cargos.includes(CARGO_EXAMINADOR)) perfil.cargos.push(CARGO_EXAMINADOR)
+  }
+
+  definirDupla(exameId: string, condutorId: string, conduzidoId: string, numero?: number) {
+    this.exigeOrg()
+    if (condutorId === conduzidoId) throw new Error('A dupla precisa de duas pessoas')
+    const outros = this.e.examinadores.filter(
+      (x) => x.exame_id === exameId && x.user_id !== condutorId && x.user_id !== conduzidoId,
+    )
+    let livre = 1
+    while (outros.filter((x) => x.dupla === livre).length === 2) livre++
+    const n = numero ?? livre
+    for (const x of outros) if (x.dupla === n) x.dupla = null
+    this.porNaEquipe(exameId, condutorId, [CONDUTOR], n)
+    this.porNaEquipe(exameId, conduzidoId, [CONDUZIDO], n)
   }
 
   definirMesa(id: string, userIds: string[]) {

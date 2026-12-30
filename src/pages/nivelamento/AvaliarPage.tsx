@@ -29,6 +29,7 @@ import {
   tantosConceitos,
   VEREDITO,
   type Avaliacao,
+  type ExameQueAvalio,
   type MinhasFichas,
   type Nota,
   type Notas,
@@ -188,6 +189,16 @@ export function AvaliarPage() {
   const conversas = dados.avaliacoes.filter((a) => a.veredito === 'conversa')
   const feitas = dados.avaliacoes.filter((a) => a.veredito && a.veredito !== 'conversa')
   const nivelDe = (a: Avaliacao) => dados.exames.find((e) => e.id === a.exame_id)!.nivel
+  const semDupla = dados.exames.filter((e) => e.sem_dupla).map((e) => defExame(e.nivel).de)
+  /** Com quem a pessoa faz dupla, e em quais exames (quase sempre é uma só). */
+  const parceiros = [
+    ...dados.exames
+      .reduce((m, { parceiro: p, nivel }) => {
+        if (p) m.set(p.user_id, { ...p, niveis: [...(m.get(p.user_id)?.niveis ?? []), defExame(nivel).de] })
+        return m
+      }, new Map<string, NonNullable<ExameQueAvalio['parceiro']> & { niveis: string[] }>())
+      .values(),
+  ]
   const linha = (a: Avaliacao) => (
     <LinhaPessoa
       key={a.inscricao_id}
@@ -225,9 +236,31 @@ export function AvaliarPage() {
               <span className={`text-[15px] leading-snug ${dados.disponivel ? 'font-semibold' : 'text-ink2'}`}>
                 {dados.disponivel
                   ? 'Deixe esta tela aberta. Quando sortearem você, a ficha aparece sozinha.'
-                  : 'O sorteio pula você até ligar de novo.'}
+                  : `O sorteio pula ${parceiros.length ? 'a sua dupla' : 'você'} até ligar de novo.`}
               </span>
             </div>
+            {semDupla.length > 0 && (
+              <p className="px-1 text-[15px] font-bold leading-snug text-or-t">
+                Você está sem dupla no {semDupla.join(' e no ')}, então fica fora do sorteio. Avise a organização.
+              </p>
+            )}
+            {parceiros.length > 0 && (
+              <section className="flex flex-col gap-1">
+                <RotuloSecao>{parceiros.length === 1 ? 'Sua dupla' : 'Suas duplas'}</RotuloSecao>
+                {parceiros.map((p) => (
+                  <div key={p.user_id} className="flex min-h-[60px] items-center gap-3 border-b border-linha p-2">
+                    <Avatar nome={p.nome} url={p.avatar_url} tamanho={42} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-base font-extrabold">{p.nome}</span>
+                      <span className="text-[13px] leading-snug text-ink3">
+                        {p.disponivel ? p.niveis.join(' e ') : 'Vocês voltam ao sorteio quando a pausa acabar'}
+                      </span>
+                    </span>
+                    {!p.disponivel && <Etiqueta>Em pausa</Etiqueta>}
+                  </div>
+                ))}
+              </section>
+            )}
             <LinhaInterruptor
               titulo="Disponível para o sorteio"
               descricao="Desligue para beber água ou descansar"

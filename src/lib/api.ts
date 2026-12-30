@@ -540,6 +540,8 @@ export interface ForroApi {
   removerNivelamento(id: string): Promise<void>
   /** Põe no grupo de um nível e dá o cargo; `papeis` vazio tira do grupo. */
   definirExaminador(exameId: string, userId: string, papeis: PapelDanca[]): Promise<void>
+  /** Monta uma dupla fixa; com `numero`, troca alguém da que já existe. */
+  definirDupla(exameId: string, condutorId: string, conduzidoId: string, numero?: number): Promise<void>
   definirMesa(id: string, userIds: string[]): Promise<void>
   /** Mostra o resultado aos alunos; false recolhe. */
   liberarNivelamento(id: string, liberar: boolean): Promise<void>

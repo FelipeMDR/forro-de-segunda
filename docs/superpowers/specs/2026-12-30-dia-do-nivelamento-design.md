@@ -40,6 +40,13 @@ ficha enquanto ninguém foi chamado.
 | Dupla (padrão) | 1 dançando na função oposta + 1 de fora na mesma função | uma ficha só, dos dois |
 | Todos (exame final) | todos os livres do nível, um deles dançando | cada um a sua; vale a nota do meio |
 
+**As duplas são fixas.** A organização monta cada uma com um condutor e um
+conduzido, e o sorteio é entre duplas, nunca entre pessoas: trocar de par a
+cada aluno atrapalhava quem avalia. Com as duas funções dentro dela, a dupla
+atende qualquer aluno; só muda quem dança e quem fica de fora. Se um dos dois
+entra em pausa ou está ocupado, a dupla inteira espera. Quem perde o par
+continua no exame, fora do sorteio, até a organização juntar com outro.
+
 Com número par de notas e o meio empatado, vale a menor das duas. É uma
 sugestão na tela; o veredito continua sendo da banca.
 
@@ -62,7 +69,8 @@ leitura nenhuma, e tudo passa por funções que filtram por quem pergunta.
 
 `nivelamentos`, `nivelamento_exames`, `nivelamento_examinadores`,
 `nivelamento_inscricoes`, `nivelamento_fichas` (uma linha por examinador;
-na dupla as duas linhas andam juntas). Um gatilho em `checkins` põe na
+na dupla as duas linhas andam juntas). A dupla fixa é o número em
+`nivelamento_examinadores.dupla`. Um gatilho em `checkins` põe na
 fila.
 
 ## Atualização das telas
@@ -75,4 +83,5 @@ ativo, e a chamada é no microfone.
 
 - Matricular os aprovados: a lista sai em CSV e as turmas seguem pela
   importação.
-- Trocar um só examinador da dupla: "Voltar para a fila" sorteia outra vez.
+- Trocar alguém no meio de uma avaliação: a troca na equipe vale da próxima
+  chamada em diante. "Voltar para a fila" sorteia outra dupla.

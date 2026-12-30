@@ -41,7 +41,7 @@ create table if not exists public.nivelamento_exames (
   nivelamento_id uuid not null references public.nivelamentos(id) on delete cascade,
   nivel text not null check (nivel in ('ini1', 'ini2', 'inter', 'av')),
   hora text not null default '',
-  /** um = só quem dança; dupla = dança + de fora, ficha única; todos = cada um a sua. */
+  /** um = só quem dança; dupla = fixa, dança + de fora, ficha única; todos = cada um a sua. */
   banca text not null default 'dupla' check (banca in ('um', 'dupla', 'todos')),
   /** { conceitos: [{id, grupo, nome, descricao}], corte: {...} | null, estrelas: [{titulo, texto}] } */
   ficha jsonb not null check (jsonb_array_length(ficha -> 'conceitos') > 0),
@@ -56,7 +56,10 @@ create table if not exists public.nivelamento_examinadores (
     cardinality(papeis) > 0 and papeis <@ array['Condutor(a)', 'Conduzido(a)']
   ),
   disponivel boolean not null default true,
-  primary key (exame_id, user_id)
+  /** O número da dupla fixa no exame; null = sem dupla. Nela, cada um tem uma função só. */
+  dupla int check (dupla is null or cardinality(papeis) = 1),
+  primary key (exame_id, user_id),
+  unique (exame_id, dupla, papeis)
 );
 
 create table if not exists public.nivelamento_inscricoes (
@@ -325,7 +328,7 @@ begin
           'examinadores', (
             select coalesce(jsonb_agg(jsonb_build_object(
               'user_id', p.id, 'nome', p.nome, 'avatar_url', p.avatar_url,
-              'papeis', to_jsonb(x.papeis), 'disponivel', x.disponivel,
+              'papeis', to_jsonb(x.papeis), 'disponivel', x.disponivel, 'dupla', x.dupla,
               'ocupado', nivelamento_ocupado(p.id, n.id)
             ) order by p.nome), '[]'::jsonb)
             from nivelamento_examinadores x join profiles p on p.id = x.user_id
@@ -355,8 +358,8 @@ $$;
 /**
  * Sorteia a banca entre quem está livre; quem avaliou menos vem antes e o
  * acaso desempata. Dança quem faz a função oposta à do aluno; o de fora da
- * dupla faz a mesma. A dupla é escolhida junta: escolher um de cada vez
- * poderia gastar em "dançar" a única pessoa que servia para ficar de fora.
+ * dupla faz a mesma. As duplas são fixas, montadas pela organização: o
+ * sorteio é entre elas, e só entra a que está com os dois livres.
  * Sem banca possível, não devolve nada.
  */
 create or replace function public.nivelamento_sortear(p_exame uuid, p_aluno uuid, p_papel text)
@@ -373,7 +376,7 @@ begin
   from nivelamento_exames e where e.id = p_exame;
 
   with livres as (
-    select x.user_id, x.papeis, (
+    select x.user_id, x.papeis, x.dupla, (
       select count(*) from nivelamento_fichas f
       join nivelamento_inscricoes i on i.id = f.inscricao_id
       join nivelamento_exames e on e.id = i.exame_id
@@ -386,7 +389,7 @@ begin
   select d.user_id, f.user_id into v_danca, v_fora
   from livres d
   left join livres f
-    on v_banca = 'dupla' and f.user_id <> d.user_id and p_papel = any (f.papeis)
+    on v_banca = 'dupla' and f.dupla = d.dupla and p_papel = any (f.papeis)
   where v_oposto = any (d.papeis) and (v_banca <> 'dupla' or f.user_id is not null)
   order by d.carga + coalesce(f.carga, 0), random()
   limit 1;
@@ -543,11 +546,21 @@ begin
       ), false),
       'exames', (
         select coalesce(jsonb_agg(jsonb_build_object(
-          'id', e.id, 'nivel', e.nivel, 'hora', e.hora, 'banca', e.banca, 'ficha', e.ficha
+          'id', e.id, 'nivel', e.nivel, 'hora', e.hora, 'banca', e.banca, 'ficha', e.ficha,
+          'parceiro', par.quem,
+          'sem_dupla', e.banca = 'dupla' and eu.user_id is not null and par.quem is null
         ) order by nivelamento_ordem(e.nivel)), '[]'::jsonb)
         from nivelamento_exames e
+        left join nivelamento_examinadores eu on eu.exame_id = e.id and eu.user_id = auth.uid()
+        left join lateral (
+          select jsonb_build_object(
+            'user_id', p.id, 'nome', p.nome, 'avatar_url', p.avatar_url, 'disponivel', x.disponivel
+          ) as quem
+          from nivelamento_examinadores x join profiles p on p.id = x.user_id
+          where e.banca = 'dupla' and x.exame_id = e.id and x.dupla = eu.dupla and x.user_id <> eu.user_id
+        ) par on true
         where e.nivelamento_id = n.id and (
-          exists (select 1 from nivelamento_examinadores x where x.exame_id = e.id and x.user_id = auth.uid())
+          eu.user_id is not null
           or exists (
             select 1 from nivelamento_fichas f join nivelamento_inscricoes i on i.id = f.inscricao_id
             where i.exame_id = e.id and f.user_id = auth.uid()
@@ -674,7 +687,7 @@ begin
 end;
 $$;
 
-/** Pausa: sai do sorteio (água, banheiro) sem sair do grupo. */
+/** Pausa: sai do sorteio (água, banheiro) sem sair do grupo. A dupla espera junto. */
 create or replace function public.nivelamento_disponivel(p_nivelamento uuid, p_sim boolean)
 returns void language sql security definer set search_path = public as $$
   update nivelamento_examinadores x set disponivel = p_sim
@@ -752,8 +765,45 @@ begin
     return;
   end if;
   insert into nivelamento_examinadores (exame_id, user_id, papeis) values (p_exame, p_user, p_papeis)
-  on conflict (exame_id, user_id) do update set papeis = excluded.papeis;
+  on conflict (exame_id, user_id) do update set papeis = excluded.papeis, dupla = null;
   insert into profile_cargos (user_id, cargo) values (p_user, 'Examinador(a)') on conflict do nothing;
+end;
+$$;
+
+/**
+ * Monta uma dupla fixa ou, com `p_numero`, troca alguém de uma que existe.
+ * Quem fica sem par continua no exame, fora do sorteio, até ganhar outro.
+ */
+create or replace function public.nivelamento_dupla(
+  p_exame uuid, p_condutor uuid, p_conduzido uuid, p_numero int default null
+)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_numero int := p_numero;
+begin
+  if not is_organizador() then
+    raise exception 'Só a organização escolhe os examinadores';
+  elsif p_condutor = p_conduzido then
+    raise exception 'A dupla precisa de duas pessoas';
+  end if;
+  -- Duas pessoas da organização montando ao mesmo tempo pegariam o mesmo número
+  perform 1 from nivelamento_exames where id = p_exame for update;
+  if v_numero is null then
+    select n into v_numero from generate_series(1, 1000) n
+    where (
+      select count(*) from nivelamento_examinadores x
+      where x.exame_id = p_exame and x.dupla = n and x.user_id not in (p_condutor, p_conduzido)
+    ) < 2
+    order by n limit 1;
+  end if;
+  update nivelamento_examinadores set dupla = null where exame_id = p_exame and dupla = v_numero;
+  insert into nivelamento_examinadores (exame_id, user_id, papeis, dupla) values
+    (p_exame, p_condutor, array['Condutor(a)'], v_numero),
+    (p_exame, p_conduzido, array['Conduzido(a)'], v_numero)
+  on conflict (exame_id, user_id) do update set papeis = excluded.papeis, dupla = excluded.dupla;
+  insert into profile_cargos (user_id, cargo)
+    select u, 'Examinador(a)' from unnest(array[p_condutor, p_conduzido]) u
+  on conflict do nothing;
 end;
 $$;
 
@@ -859,6 +909,7 @@ revoke all on function
   public.nivelamento_disponivel(uuid, boolean),
   public.nivelamento_salvar(jsonb),
   public.nivelamento_examinador(uuid, uuid, text[]),
+  public.nivelamento_dupla(uuid, uuid, uuid, int),
   public.nivelamento_liberar(uuid, boolean),
   public.nivelamento_resultado(uuid),
   public.nivelamentos_do_perfil(uuid)
@@ -879,6 +930,7 @@ grant execute on function
   public.nivelamento_disponivel(uuid, boolean),
   public.nivelamento_salvar(jsonb),
   public.nivelamento_examinador(uuid, uuid, text[]),
+  public.nivelamento_dupla(uuid, uuid, uuid, int),
   public.nivelamento_liberar(uuid, boolean),
   public.nivelamento_resultado(uuid),
   public.nivelamentos_do_perfil(uuid)
