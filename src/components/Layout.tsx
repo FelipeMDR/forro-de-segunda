@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { NoiteProvider, useNoite } from '../context/NoiteContext'
+import { useBarraEncolhida } from '../lib/barraEncolhe'
 import { jaVisto, marcarVisto, proximaComemoracao } from '../lib/ingressoVisto'
 import type { IngressoPerfil } from '../lib/types'
 import { FolhaIngresso } from './FolhaIngresso'
@@ -12,7 +13,8 @@ import { Icone, type NomeIcone } from './Icone'
  *
  * A barra é uma pílula de vidro solta sobre a tela, só com ícones: o
  * da aba atual fica preenchido, sobre um realce que desliza de uma aba
- * para a outra. O nome de cada aba continua no `aria-label`.
+ * para a outra. O nome de cada aba continua no `aria-label`. Descendo a
+ * tela ela encolhe por inteiro; subindo, volta (lib/barraEncolhe.ts).
  *
  * O check-in não tem mais botão próprio na barra: ele mora no topo da
  * tela Hoje, que é a primeira coisa que abre — e lá ele responde "já
@@ -68,6 +70,56 @@ function Aba({
         </span>
       )}
     </Link>
+  )
+}
+
+/**
+ * Componente à parte para que encolher e crescer redesenhe só a barra,
+ * e não a tela que está rolando.
+ */
+function Barra({
+  aba,
+  valendo,
+  naoLidas,
+}: {
+  aba: NomeAba
+  valendo: boolean
+  naoLidas: number
+}) {
+  const encolhida = useBarraEncolhida()
+  return (
+    // A faixa em volta da pílula não captura toque: o que aparece ao
+    // lado dela continua clicável. Com a safe area do iPhone a barra
+    // desce um pouco para dentro dela, sem encostar no traço do sistema
+    <nav
+      aria-label="Principal"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-6"
+      style={{ paddingBottom: 'max(14px, calc(env(safe-area-inset-bottom) - 12px))' }}
+    >
+      {/* 84% em 260ms, com o centro parado: medido no Instagram. Quem
+          pede menos movimento fica com a barra sempre inteira */}
+      <div
+        className={`pointer-events-auto relative mx-auto grid w-full max-w-[352px] grid-cols-4 rounded-full border border-linha bg-barra p-1 shadow-[0_8px_28px_rgb(0_5_7/0.2)] backdrop-blur-[18px] backdrop-saturate-150 transition-transform duration-[260ms] ease-[cubic-bezier(.2,.4,.6,1)] ${
+          encolhida ? 'motion-safe:scale-[0.84]' : ''
+        }`}
+      >
+        <span
+          aria-hidden
+          className="absolute inset-y-1 left-1 w-[calc((100%-8px)/4)] rounded-full bg-barra-ativa transition-transform duration-300 ease-out"
+          style={{ transform: `translateX(${ABAS.indexOf(aba) * 100}%)` }}
+        />
+        <Aba to="/" icone="hoje" rotulo="Hoje" ativa={aba === 'hoje'} marca={valendo} />
+        <Aba to="/feed" icone="feed" rotulo="Feed" ativa={aba === 'feed'} />
+        <Aba
+          to="/notificacoes"
+          icone="sino"
+          rotulo="Avisos"
+          ativa={aba === 'avisos'}
+          marca={naoLidas}
+        />
+        <Aba to="/perfil" icone="pessoa" rotulo="Eu" ativa={aba === 'eu'} />
+      </div>
+    </nav>
   )
 }
 
@@ -174,38 +226,7 @@ function Casca() {
       </main>
 
       {!imersiva && (
-        // A faixa em volta da pílula não captura toque: o que aparece ao
-        // lado dela continua clicável. Com a safe area do iPhone a barra
-        // desce um pouco para dentro dela, sem encostar no traço do sistema
-        <nav
-          aria-label="Principal"
-          className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-6"
-          style={{ paddingBottom: 'max(14px, calc(env(safe-area-inset-bottom) - 12px))' }}
-        >
-          <div className="pointer-events-auto relative mx-auto grid w-full max-w-[352px] grid-cols-4 rounded-full border border-linha bg-barra p-1 shadow-[0_8px_28px_rgb(0_5_7/0.2)] backdrop-blur-[18px] backdrop-saturate-150">
-            <span
-              aria-hidden
-              className="absolute inset-y-1 left-1 w-[calc((100%-8px)/4)] rounded-full bg-barra-ativa transition-transform duration-300 ease-out"
-              style={{ transform: `translateX(${ABAS.indexOf(aba) * 100}%)` }}
-            />
-            <Aba
-              to="/"
-              icone="hoje"
-              rotulo="Hoje"
-              ativa={aba === 'hoje'}
-              marca={situacao === 'valendo'}
-            />
-            <Aba to="/feed" icone="feed" rotulo="Feed" ativa={aba === 'feed'} />
-            <Aba
-              to="/notificacoes"
-              icone="sino"
-              rotulo="Avisos"
-              ativa={aba === 'avisos'}
-              marca={naoLidas}
-            />
-            <Aba to="/perfil" icone="pessoa" rotulo="Eu" ativa={aba === 'eu'} />
-          </div>
-        </nav>
+        <Barra aba={aba} valendo={situacao === 'valendo'} naoLidas={naoLidas} />
       )}
 
       {!imersiva && (
