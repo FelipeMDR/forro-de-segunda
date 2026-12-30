@@ -175,6 +175,10 @@ export function HojePage() {
       </div>
 
       <div className="flex flex-col gap-3 px-4">
+        {/* Primeiro de todos: no dia, é aqui que a pessoa vê que foi
+            chamada, e nenhum convite pode empurrar isso para baixo */}
+        <CartaoNivelamento />
+
         <InstallPrompt />
         <AceiteTermos />
         <PedirNome />
@@ -182,8 +186,6 @@ export function HojePage() {
         {/* Em cima de tudo: só aparece com o semestre encerrado, quando
             já não há aula disputando o lugar com o check-in */}
         <DestaqueRetrospectiva />
-
-        <CartaoNivelamento />
 
         <CartaoCheckin />
 
