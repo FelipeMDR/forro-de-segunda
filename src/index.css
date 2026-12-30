@@ -62,7 +62,8 @@
   --or-t: #b84500;
   --gr-t: #5f791b;
   --bl-t: #0275ac;
-  --bar: rgb(245 244 242 / 0.92);
+  --bar: rgb(255 255 255 / 0.8);
+  --bar-on: rgb(0 5 7 / 0.1);
   --chip: rgb(0 5 7 / 0.06);
 }
 :root[data-theme='dark'] {
@@ -77,7 +78,8 @@
   --or-t: #f97316;
   --gr-t: #b0d24a;
   --bl-t: #2ba5e2;
-  --bar: rgb(11 16 19 / 0.88);
+  --bar: rgb(20 27 31 / 0.78);
+  --bar-on: rgb(245 244 242 / 0.18);
   --chip: rgb(245 244 242 / 0.08);
 }
 
@@ -91,6 +93,7 @@
   --color-ink3: var(--ink3);
   --color-chip: var(--chip);
   --color-barra: var(--bar);
+  --color-barra-ativa: var(--bar-on);
   --color-or-t: var(--or-t);
   --color-gr-t: var(--gr-t);
   --color-bl-t: var(--bl-t);

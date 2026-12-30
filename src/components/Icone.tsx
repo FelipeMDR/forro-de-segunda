@@ -147,6 +147,30 @@ const TRACOS = {
 
 export type NomeIcone = keyof typeof TRACOS
 
+/**
+ * Versão preenchida dos ícones que perderiam o desenho se só ganhassem
+ * `fill`: no calendário, a linha e o ponto sumiriam no bloco cheio; no
+ * feed, os dois cartões virariam um só. Aqui os vãos ficam abertos.
+ */
+const CHEIOS: Partial<Record<NomeIcone, JSX.Element>> = {
+  hoje: (
+    <>
+      <path d="M8 3v4M16 3v4" />
+      <path d="M6 5h12a3 3 0 0 1 3 3v.4H3V8a3 3 0 0 1 3-3z" />
+      <path
+        fillRule="evenodd"
+        d="M3 12.2h18V18a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM12 13.9a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4z"
+      />
+    </>
+  ),
+  feed: (
+    <>
+      <rect x="4" y="3" width="16" height="7" rx="2" />
+      <rect x="4" y="14" width="16" height="7" rx="2" />
+    </>
+  ),
+}
+
 export function Icone({
   nome,
   tamanho = 22,
@@ -174,7 +198,7 @@ export function Icone({
       className={className}
       aria-hidden="true"
     >
-      {TRACOS[nome]}
+      {(preenchido && CHEIOS[nome]) || TRACOS[nome]}
     </svg>
   )
 }
