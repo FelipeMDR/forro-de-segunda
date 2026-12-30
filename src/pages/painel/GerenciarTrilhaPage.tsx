@@ -66,7 +66,7 @@ export function GerenciarTrilhaPage() {
         </div>
       </div>
       <BotaoAcao
-        className="fixed right-[max(1rem,calc(50%-14rem+1rem))] bottom-[calc(env(safe-area-inset-bottom)+84px)] z-20 rounded-full px-5"
+        className="fixed right-[max(1rem,calc(50%-14rem+1rem))] bottom-[calc(env(safe-area-inset-bottom)+94px)] z-20 rounded-full px-5"
         onClick={() => navigate(`/organizador/videoaulas/passo/novo?nivel=${nivel}`)}
       >
         <Icone nome="mais" className="h-5 w-5" />
