@@ -2654,6 +2654,7 @@ returns jsonb language sql stable security definer set search_path = public as $
   ) order by n.data desc), '[]'::jsonb)
   from nivelamentos n
   where n.data >= nivelamento_hoje() - 30
+     or is_organizador()
      or exists (
        select 1 from nivelamento_inscricoes i
        join nivelamento_exames e on e.id = i.exame_id
