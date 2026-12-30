@@ -48,7 +48,7 @@ create table if not exists public.nivelamento_exames (
   hora text not null default '',
   /** um = só quem dança; dupla = fixa, dança + de fora, ficha única; todos = cada um a sua. */
   banca text not null default 'dupla' check (banca in ('um', 'dupla', 'todos')),
-  /** { conceitos: [{id, grupo, nome, descricao}], corte: {...} | null, estrelas: [{titulo, texto}] } */
+  /** { conceitos: [{id, grupo, nome}], corte: {...} | null, estrelas: [{titulo, texto}] } */
   ficha jsonb not null check (jsonb_array_length(ficha -> 'conceitos') > 0),
   /** Quando a mesa encerrou; só então o próximo exame começa. */
   encerrado_em timestamptz,

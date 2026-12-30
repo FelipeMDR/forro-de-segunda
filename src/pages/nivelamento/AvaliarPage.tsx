@@ -487,10 +487,7 @@ function Ficha({
                 id={`conceito-${c.id}`}
                 className="flex scroll-mt-32 flex-col gap-3 rounded-[20px] border border-linha bg-sf p-4"
               >
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[17px] font-extrabold leading-tight">{c.nome}</span>
-                  <span className="text-[15px] leading-snug text-ink2">{c.descricao}</span>
-                </div>
+                <span className="text-[17px] font-extrabold leading-tight">{c.nome}</span>
                 <div className="flex gap-2" role="radiogroup" aria-label={c.nome}>
                   {([1, 2, 3] as const).map((n) => {
                     const ativa = notas[c.id] === n

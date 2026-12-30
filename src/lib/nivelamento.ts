@@ -42,11 +42,11 @@ export type Veredito = 'aprovado' | 'reprovado' | 'conversa'
 export type SituacaoInscricao = 'convidado' | 'recusou' | 'inscrito' | 'na_fila' | 'chamado' | 'avaliado' | 'ausente'
 export type AcaoFila = 'chegou' | 'voltar' | 'ausente'
 
+/** Só o nome: a descrição que existe no planejamento não vai para a ficha. */
 export interface Conceito {
   id: string
   grupo: string
   nome: string
-  descricao: string
 }
 export type Corte = Pick<DadosPlano['corte'], 'reprova' | 'conversa' | 'conversa2'>
 /** Cópia do planejamento feita ao criar o nivelamento. */
@@ -225,7 +225,7 @@ export function fichaDoPlano(itens: ItemPlano[], nivel: NivelExame): FichaModelo
   if (conceitos.length === 0) return null
   const corte = doTipo(itens, 'corte').find((c) => chaveTrilha(c.dados.trilha) === alvo)?.dados
   return {
-    conceitos: conceitos.map(({ id, dados: { grupo, nome, descricao } }) => ({ id, grupo, nome, descricao })),
+    conceitos: conceitos.map(({ id, dados: { grupo, nome } }) => ({ id, grupo, nome })),
     corte: corte ? { reprova: corte.reprova, conversa: corte.conversa, conversa2: corte.conversa2 } : null,
     estrelas: doTipo(itens, 'regra')
       .filter((r) => r.dados.secao === 'estrelas')

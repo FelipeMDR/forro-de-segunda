@@ -20,7 +20,7 @@ import {
 } from '../../src/lib/nivelamento'
 import type { ItemPlano } from '../../src/lib/planejamento'
 
-const conceitos = ['a', 'b', 'c'].map((id) => ({ id, grupo: '', nome: id, descricao: '' }))
+const conceitos = ['a', 'b', 'c'].map((id) => ({ id, grupo: '', nome: id }))
 const ficha = (a: Nota, b: Nota, c: Nota) => ({ notas: { a, b, c } }) as FichaAvaliada
 /** Notas com `umas` conceitos de 1 estrela e `duas` de 2; o resto, 3. */
 const notas = (umas: number, duas: number): Notas =>
@@ -56,8 +56,8 @@ describe('nivelamento', () => {
     ] as unknown as ItemPlano[]
     expect(fichaDoPlano(itens, 'ini1')).toEqual({
       conceitos: [
-        { id: 'conceito1', grupo: 'G', nome: 'Um', descricao: 'd' },
-        { id: 'conceito2', grupo: 'G', nome: 'Dois', descricao: 'd' },
+        { id: 'conceito1', grupo: 'G', nome: 'Um' },
+        { id: 'conceito2', grupo: 'G', nome: 'Dois' },
       ],
       corte: { reprova: '1', conversa: '', conversa2: '2' },
       estrelas: [{ titulo: '3 estrelas', texto: 'Bem' }],

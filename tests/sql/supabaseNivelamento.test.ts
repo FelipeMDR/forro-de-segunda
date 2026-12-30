@@ -56,7 +56,7 @@ it('o dia inteiro pela SupabaseApi, da criação ao resultado', async () => {
   const hoje = rows[0].d
   const api = new SupabaseApi()
   const ficha = {
-    conceitos: [{ id: 'c1', grupo: '', nome: 'Um', descricao: '' }],
+    conceitos: [{ id: 'c1', grupo: '', nome: 'Um' }],
     corte: { reprova: '1', conversa: '', conversa2: '' },
     estrelas: [],
   }

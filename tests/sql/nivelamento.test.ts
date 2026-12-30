@@ -13,8 +13,8 @@ const COND = 'Condutor(a)'
 const CONDZ = 'Conduzido(a)'
 const FICHA = {
   conceitos: [
-    { id: 'c1', grupo: 'Base', nome: 'Um', descricao: '' },
-    { id: 'c2', grupo: 'Base', nome: 'Dois', descricao: '' },
+    { id: 'c1', grupo: 'Base', nome: 'Um' },
+    { id: 'c2', grupo: 'Base', nome: 'Dois' },
   ],
   corte: { reprova: '1', conversa: '', conversa2: '2' },
   estrelas: [],

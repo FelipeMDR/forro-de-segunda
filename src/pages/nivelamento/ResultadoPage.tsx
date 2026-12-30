@@ -108,10 +108,7 @@ export function ResultadoPage() {
                     key={c.id}
                     className="flex items-center justify-between gap-3 border-b border-linha py-3 last:border-none"
                   >
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      <span className="text-base font-extrabold leading-tight">{c.nome}</span>
-                      <span className="text-[13px] leading-snug text-ink3">{c.descricao}</span>
-                    </span>
+                    <span className="min-w-0 text-base font-extrabold leading-tight">{c.nome}</span>
                     <Estrelas nota={notas[c.id]} />
                   </div>
                 ))}
