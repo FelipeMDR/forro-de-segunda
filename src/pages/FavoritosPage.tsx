@@ -8,6 +8,7 @@ import { Spinner } from '../components/Spinner'
 import { useAuth } from '../context/AuthContext'
 import type { FeedItem } from '../lib/types'
 import { useLembrado } from '../lib/memoriaTelas'
+import { useEncerramentos } from '../lib/useEncerramentos'
 
 /**
  * Os favoritos de alguém como um feed — é para onde a galeria do perfil
@@ -20,6 +21,7 @@ export function FavoritosPage() {
   const [params] = useSearchParams()
   const foto = params.get('foto')
   const { api } = useAuth()
+  const encerramentos = useEncerramentos()
   const navigate = useNavigate()
   const [itens, setItens] = useLembrado<FeedItem[] | null>(`favoritos:${id}`, null)
   const [erro, setErro] = useState<string | null>(null)
@@ -75,7 +77,11 @@ export function FavoritosPage() {
       ) : (
         itens.map((item) => (
           <div key={item.id} id={`favorito-${item.id}`} className="scroll-mt-4">
-            <CheckinCard item={item} onChanged={() => void carregar()} />
+            <CheckinCard
+              item={item}
+              encerramentos={encerramentos}
+              onChanged={() => void carregar()}
+            />
           </div>
         ))
       )}

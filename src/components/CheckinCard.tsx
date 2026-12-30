@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { formatRelative } from '../lib/dates'
+import { podeMudarFavorito } from '../lib/favoritos'
 import { REACTION_TYPES, cargoPrincipal, type FeedItem } from '../lib/types'
 import { Avatar } from './Avatar'
 import { CommentsSheet } from './CommentsSheet'
@@ -16,10 +17,13 @@ import { BotaoAcao, BotaoSuave, Confirmar, MenuAcoes } from './ui'
 export function CheckinCard({
   item,
   onChanged,
+  encerramentos,
   destaque = false,
 }: {
   item: FeedItem
   onChanged: () => void
+  /** De `useEncerramentos`: foto de semestre encerrado não tem o botão de favoritar. */
+  encerramentos: string[] | null
   /** Fundo levemente aceso — a publicação aberta a partir de um aviso. */
   destaque?: boolean
 }) {
@@ -115,6 +119,7 @@ export function CheckinCard({
   const podeExcluir = item.user_id === userId || papel === 'organizador'
   // Só o dono favorita: é o arquivo pessoal dele, não uma curtida
   const meuCheckin = item.user_id === userId
+  const mostrarFavorito = meuCheckin && podeMudarFavorito(item.criado_em, encerramentos)
 
   const salvarLegenda = async () => {
     if (rascunho === null || salvandoLegenda) return
@@ -299,7 +304,7 @@ export function CheckinCard({
           <Icone nome="comentario" traco={2} />
           {item.comentarios > 0 && item.comentarios}
         </button>
-        {meuCheckin && (
+        {mostrarFavorito && (
           <button
             type="button"
             onClick={() => void favoritar()}

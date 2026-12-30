@@ -42,7 +42,9 @@ As aulas acontecem a semana toda — forró de segunda a segunda! 🎶
   momento do check-in e só o veredito fica salvo
 - **Favoritos ⭐** — o aluno marca os próprios check-ins que quer guardar
   (até 12 por semestre). Eles viram uma galeria no perfil e ficam **de fora da política
-  de retenção**, que arquiva as demais fotos depois de 4 meses
+  de retenção**, que arquiva as demais fotos depois de 4 meses. Encerrado o
+  semestre, o botão some das fotos dele: um toque sem querer não tira mais
+  nada dos favoritos, e quem não quer a foto exclui a publicação
 - **Check-in só com foto na hora** — a câmera abre dentro do app (sem
   galeria, nada de foto antiga); a imagem é comprimida no celular
   no celular com **teto de 90 KB** (WebP ~1080px) antes de subir
@@ -309,8 +311,8 @@ supabase/
   visualizador escuro que reimplementava reações, comentários e "tirar
   dos favoritos" por conta própria (o `CheckinCard` já faz as três
   coisas — o botão de estrela só aparece quando `item.user_id` é quem
-  está logado, então a leitura no perfil de outra pessoa continua sem
-  ele). Como a página é remontada ao voltar para o perfil, o `onMudou`
+  está logado e a foto é do semestre em andamento, então a leitura no
+  perfil de outra pessoa continua sem ele). Como a página é remontada ao voltar para o perfil, o `onMudou`
   que recarregava a lista manualmente deixou de ter função — `favoritosDe`
   parou de buscar `reacoes`/`comentarios`, que também não tinham mais
   quem os lesse.

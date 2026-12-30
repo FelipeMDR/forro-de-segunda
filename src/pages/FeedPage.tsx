@@ -9,6 +9,7 @@ import { aoPublicarCheckin } from '../lib/eventos'
 import { PAGINA_FEED } from '../lib/types'
 import type { FeedItem } from '../lib/types'
 import { useLembrado } from '../lib/memoriaTelas'
+import { useEncerramentos } from '../lib/useEncerramentos'
 
 /**
  * Quanto o feed espera, depois de uma foto nova, antes de recarregar.
@@ -22,6 +23,7 @@ const ESPERA_TEMPO_REAL_MS = 25_000
 
 export function FeedPage() {
   const { api, profile } = useAuth()
+  const encerramentos = useEncerramentos()
   const navigate = useNavigate()
   const [feed, setFeed] = useLembrado<FeedItem[] | null>('feed', null)
   const [erro, setErro] = useState<string | null>(null)
@@ -261,7 +263,12 @@ export function FeedPage() {
       ) : (
         <>
           {feedVisivel.map((item) => (
-            <CheckinCard key={item.id} item={item} onChanged={() => void carregar()} />
+            <CheckinCard
+              key={item.id}
+              item={item}
+              encerramentos={encerramentos}
+              onChanged={() => void carregar()}
+            />
           ))}
 
           {temMais && (

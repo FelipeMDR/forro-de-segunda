@@ -23,6 +23,7 @@ import { useTema } from '../lib/tema'
 import type { Badge, CheckinFavorito, PapelDanca } from '../lib/types'
 import { usePodeSerDJ } from '../lib/usePodeSerDJ'
 import { useLembrado } from '../lib/memoriaTelas'
+import { useEncerramentos } from '../lib/useEncerramentos'
 
 export function ProfilePage() {
   const { api, userId, profile, papel, refreshProfile } = useAuth()
@@ -42,10 +43,9 @@ export function ProfilePage() {
     'perfil:favoritos',
     null,
   )
-  const [encerramentos, setEncerramentos] = useLembrado<string[] | null>(
-    'perfil:encerramentos',
-    null,
-  )
+  // O teto de favoritos é por semestre: o contador precisa saber onde
+  // o semestre atual começou
+  const encerramentos = useEncerramentos()
   const [semestreEncerrado, setSemestreEncerrado] = useLembrado(
     'semestreEncerrado',
     false,
@@ -112,12 +112,6 @@ export function ProfilePage() {
         console.error('[perfil] falha ao carregar favoritos', e)
         setFavoritos([])
       })
-    // O teto de favoritos é por semestre: o contador precisa saber onde
-    // o semestre atual começou
-    void api
-      .encerramentosDeSemestre()
-      .then(setEncerramentos)
-      .catch(() => setEncerramentos([]))
     void api
       .semestreEncerrado()
       .then(setSemestreEncerrado)
@@ -311,7 +305,7 @@ export function ProfilePage() {
         guardadosNoSemestre={
           favoritos && encerramentos ? favoritosDoSemestreAtual(favoritos, encerramentos) : null
         }
-        vazio="Toque no marcador de um check-in seu no feed para guardar a foto aqui. São 12 por semestre, e elas ficam salvas para sempre — as outras são arquivadas depois de 4 meses."
+        vazio="Toque no marcador de um check-in seu deste semestre no feed para guardar a foto aqui. São 12 por semestre, e elas ficam salvas para sempre — as outras são arquivadas depois de 4 meses."
       />
 
       <div className="mx-4 mt-6 flex flex-col overflow-hidden rounded-[20px] border border-linha bg-sf">

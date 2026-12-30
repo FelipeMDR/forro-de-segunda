@@ -8,6 +8,7 @@ import { Spinner } from '../components/Spinner'
 import { useAuth } from '../context/AuthContext'
 import type { FeedItem } from '../lib/types'
 import { useLembrado } from '../lib/memoriaTelas'
+import { useEncerramentos } from '../lib/useEncerramentos'
 
 /**
  * Uma publicação isolada, fora da lista do feed — é para onde uma
@@ -19,6 +20,7 @@ import { useLembrado } from '../lib/memoriaTelas'
 export function PublicacaoPage() {
   const { id } = useParams<{ id: string }>()
   const { api } = useAuth()
+  const encerramentos = useEncerramentos()
   const navigate = useNavigate()
   const [item, setItem] = useLembrado<FeedItem | null | undefined>(
     `publicacao:${id}`,
@@ -63,7 +65,11 @@ export function PublicacaoPage() {
           </EmptyState>
         </div>
       ) : (
-        <CheckinCard item={item} onChanged={() => void carregar()} />
+        <CheckinCard
+          item={item}
+          encerramentos={encerramentos}
+          onChanged={() => void carregar()}
+        />
       )}
     </div>
   )
