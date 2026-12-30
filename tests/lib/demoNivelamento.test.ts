@@ -1,0 +1,120 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DemoApi } from '../../src/lib/demoApi'
+import { aprovados, semDecisao, type Notas } from '../../src/lib/nivelamento'
+
+// O modo demo usa o localStorage e lê a foto, que o Node não tem
+beforeEach(() => {
+  const mapa = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => mapa.get(k) ?? null,
+    setItem: (k: string, v: string) => void mapa.set(k, v),
+    removeItem: (k: string) => void mapa.delete(k),
+  })
+  vi.stubGlobal('FileReader', class {
+    result = 'data:,'
+    onload = () => {}
+    readAsDataURL() {
+      queueMicrotask(() => this.onload())
+    }
+  })
+  return () => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
+const entrar = (api: DemoApi, fim: string) => api.signInTelefone(`11 98888-000${fim}`, 'forro123')
+const ANA = '3'
+const PEDRO = '4'
+const deHoje = async (api: DemoApi) => (await api.listNivelamentos())[0]
+
+describe('nivelamento no demo', () => {
+  it('aluno se inscreve, entra na fila com a foto e só vê o resultado depois de liberado', async () => {
+    const api = new DemoApi()
+    await entrar(api, PEDRO)
+    let n = await deHoje(api)
+    const [ini1, ini2, av] = n.exames
+    await api.inscreverNivelamento(ini1.id, 'Conduzido(a)')
+    await expect(api.inscreverNivelamento(av.id, 'Conduzido(a)')).rejects.toThrow('níveis seguidos')
+    await api.inscreverNivelamento(ini2.id, 'Conduzido(a)')
+    await api.desistirNivelamento((await deHoje(api)).inscricoes[1].id)
+
+    await api.createCheckin(new Blob(['x'], { type: 'image/jpeg' }), '')
+    n = await deHoje(api)
+    expect(n.inscricoes).toMatchObject([{ situacao: 'na_fila', na_frente: 3 }])
+    const minha = n.inscricoes[0].id
+    await expect(api.filaNivelamento(n.id)).rejects.toThrow('mesa')
+
+    // A Ana chama direto pelo nome; sorteia até ela cair na banca
+    await entrar(api, ANA)
+    const notas = (await api.minhasFichasNivelamento(n.id)).exames[0].ficha.conceitos.reduce<Notas>(
+      (r, c) => ({ ...r, [c.id]: 2 }), {},
+    )
+    for (;;) {
+      await api.chamarNivelamento(ini1.id, minha)
+      if ((await api.minhasFichasNivelamento(n.id)).avaliacoes.length) break
+      await api.moverNaFila(minha, 'voltar')
+    }
+    const [conceito] = Object.keys(notas)
+    await expect(api.salvarFichaNivelamento(minha, { [conceito]: 3 }, null, true)).rejects.toThrow('Falta')
+    await api.salvarFichaNivelamento(minha, notas, 'Muito bem', true)
+    await api.decidirNivelamento(minha, 'conversa')
+    expect(semDecisao(await api.filaNivelamento(n.id))).toHaveLength(1)
+    await expect(api.liberarNivelamento(n.id, true)).rejects.toThrow('falta decidir')
+    await api.decidirNivelamento(minha, 'aprovado')
+
+    await entrar(api, PEDRO)
+    expect((await deHoje(api)).inscricoes[0]).toMatchObject({ situacao: 'avaliado', veredito: null })
+    await expect(api.resultadoNivelamento(minha)).rejects.toThrow('disponível')
+
+    await entrar(api, ANA)
+    await api.liberarNivelamento(n.id, true)
+    expect(aprovados(await api.filaNivelamento(n.id)).map((a) => a.nome)).toEqual(['Pedro Baião'])
+    await entrar(api, PEDRO)
+    const r = await api.resultadoNivelamento(minha)
+    expect(r).toMatchObject({ veredito: 'aprovado', nivel: 'ini1' })
+    expect(r.fichas).toHaveLength(2)
+    expect(r.ficha.corte).toBeUndefined()
+  })
+
+  it('banca de todos: só abre as notas quando todos enviam; fictícios terminam sozinhos', async () => {
+    const api = new DemoApi()
+    await entrar(api, ANA)
+    const n = await deHoje(api)
+    const [ini1, , av] = n.exames
+    const id = await api.chamarNivelamento(av.id)
+    let a = (await api.minhasFichasNivelamento(n.id)).avaliacoes[0]
+    expect(a.fichas).toHaveLength(3)
+    expect(a.fichas.filter((f) => f.notas === null)).toHaveLength(2)
+    const conceitos = (await api.minhasFichasNivelamento(n.id)).exames.find((e) => e.id === av.id)!.ficha.conceitos
+    await api.salvarFichaNivelamento(id, Object.fromEntries(conceitos.map((c) => [c.id, 3])), null, true)
+    a = (await api.minhasFichasNivelamento(n.id)).avaliacoes[0]
+    expect(a.fichas.every((f) => f.notas)).toBe(true)
+
+    // Ana ocupada: sobra só a dupla fictícia, que atende o condutor
+    const outro = await api.chamarNivelamento(ini1.id)
+    vi.useFakeTimers({ now: Date.now() + 60_000 })
+    const fila = await api.filaNivelamento(n.id)
+    expect(fila.exames[0].inscricoes.find((i) => i.id === outro)?.situacao).toBe('avaliado')
+  })
+
+  it('a organização monta outro, escolhe examinador e mesa, e apaga', async () => {
+    const api = new DemoApi()
+    await entrar(api, ANA)
+    const [atual] = await api.listNivelamentos()
+    const { ficha } = (await api.minhasFichasNivelamento(atual.id)).exames[0]
+    const base = { nome: ' Maio ', data: '2030-05-01', inscricoes_de: '2030-04-20', inscricoes_ate: '2030-04-28' }
+    const id = await api.salvarNivelamento({ ...base, exames: [{ nivel: 'ini1', hora: '09:00', banca: 'um', ficha }] })
+    const { exames } = await api.filaNivelamento(id)
+    const pedro = (await api.listPerfisPublicos()).find((p) => p.nome === 'Pedro Baião')!
+    await api.definirExaminador(exames[0].id, pedro.id, ['Condutor(a)'])
+    await api.definirMesa(id, [pedro.id])
+    expect((await api.listPerfisPublicos()).find((p) => p.id === pedro.id)!.cargos).toContain('Examinador(a)')
+    await entrar(api, PEDRO)
+    expect((await api.listNivelamentos())[0]).toMatchObject({ nome: 'Maio', sou_mesa: true, examino: true })
+    await expect(api.removerNivelamento(id)).rejects.toThrow('organização')
+    await entrar(api, ANA)
+    await api.removerNivelamento(id)
+    expect((await api.listNivelamentos()).some((n) => n.id === id)).toBe(false)
+  })
+})

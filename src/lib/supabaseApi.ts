@@ -1,3 +1,14 @@
+import type {
+  AcaoFila,
+  FilaNivelamento,
+  MinhasFichas,
+  Nivelamento,
+  NivelamentoInput,
+  NivelamentoPerfil,
+  Notas,
+  ResultadoNivelamento,
+  Veredito,
+} from './nivelamento'
 import type { ItemPlano, ItemPlanoInput, ItemSolto, Planejamento } from './planejamento'
 import { novoId } from './uuid'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
@@ -2602,6 +2613,101 @@ export class SupabaseApi implements ForroApi {
   async removerItemPlano(id: string) {
     ok(await this.sb.from('planejamento_itens').delete().eq('dados->>turma_id', id))
     ok(await this.sb.from('planejamento_itens').delete().eq('id', id))
+  }
+
+  // ---- Dia do nivelamento (migração 053) ----
+
+  /** Tudo do nivelamento passa por função: é ela que filtra quem vê o quê. */
+  private async nivelamento<T = void>(funcao: string, args: Record<string, unknown> = {}): Promise<T> {
+    const { data, error } = await this.sb.rpc(funcao, args)
+    if (error?.code === 'PGRST202') throw new Error('Falta rodar a migração 053 no Supabase.')
+    if (error) throw new Error(traduz(error.message))
+    return data as T
+  }
+
+  async listNivelamentos() {
+    return this.nivelamento<Nivelamento[]>('nivelamentos_ver')
+  }
+
+  async inscreverNivelamento(exameId: string, papel: PapelDanca) {
+    await this.nivelamento('nivelamento_inscrever', { p_exame: exameId, p_papel: papel })
+  }
+
+  async desistirNivelamento(inscricaoId: string) {
+    await this.nivelamento('nivelamento_desistir', { p_inscricao: inscricaoId })
+  }
+
+  async resultadoNivelamento(inscricaoId: string) {
+    return this.nivelamento<ResultadoNivelamento>('nivelamento_resultado', { p_inscricao: inscricaoId })
+  }
+
+  async nivelamentosDoPerfil(userId: string) {
+    return this.nivelamento<NivelamentoPerfil[]>('nivelamentos_do_perfil', { p_user: userId })
+  }
+
+  async filaNivelamento(id: string) {
+    return this.nivelamento<FilaNivelamento>('nivelamento_fila', { p_nivelamento: id })
+  }
+
+  async chamarNivelamento(exameId: string, inscricaoId?: string) {
+    return this.nivelamento<string>('nivelamento_chamar', {
+      p_exame: exameId,
+      p_inscricao: inscricaoId ?? null,
+    })
+  }
+
+  async moverNaFila(inscricaoId: string, acao: AcaoFila) {
+    await this.nivelamento('nivelamento_mover', { p_inscricao: inscricaoId, p_acao: acao })
+  }
+
+  async adicionarNaFila(exameId: string, userId: string, papel: PapelDanca) {
+    await this.nivelamento('nivelamento_adicionar', { p_exame: exameId, p_user: userId, p_papel: papel })
+  }
+
+  async minhasFichasNivelamento(id: string) {
+    return this.nivelamento<MinhasFichas>('nivelamento_minhas_fichas', { p_nivelamento: id })
+  }
+
+  async salvarFichaNivelamento(
+    inscricaoId: string,
+    notas: Notas,
+    observacao: string | null,
+    enviar: boolean,
+  ) {
+    await this.nivelamento('nivelamento_salvar_ficha', {
+      p_inscricao: inscricaoId,
+      p_notas: notas,
+      p_observacao: observacao,
+      p_enviar: enviar,
+    })
+  }
+
+  async decidirNivelamento(inscricaoId: string, veredito: Veredito) {
+    await this.nivelamento('nivelamento_decidir', { p_inscricao: inscricaoId, p_veredito: veredito })
+  }
+
+  async disponivelNivelamento(id: string, disponivel: boolean) {
+    await this.nivelamento('nivelamento_disponivel', { p_nivelamento: id, p_sim: disponivel })
+  }
+
+  async salvarNivelamento(n: NivelamentoInput) {
+    return this.nivelamento<string>('nivelamento_salvar', { p: n })
+  }
+
+  async removerNivelamento(id: string) {
+    ok(await this.sb.from('nivelamentos').delete().eq('id', id))
+  }
+
+  async definirExaminador(exameId: string, userId: string, papeis: PapelDanca[]) {
+    await this.nivelamento('nivelamento_examinador', { p_exame: exameId, p_user: userId, p_papeis: papeis })
+  }
+
+  async definirMesa(id: string, userIds: string[]) {
+    ok(await this.sb.from('nivelamentos').update({ mesa: userIds }).eq('id', id))
+  }
+
+  async liberarNivelamento(id: string, liberar: boolean) {
+    await this.nivelamento('nivelamento_liberar', { p_nivelamento: id, p_sim: liberar })
   }
 
   async definirTrilhaDaTurma(turma: string, nivel: NivelTrilha | null, inicio: string | null) {

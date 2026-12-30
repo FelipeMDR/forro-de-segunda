@@ -9,6 +9,7 @@ import {
 } from './retrospectiva'
 import { emojiCargo, pesoCargo } from './types'
 import { badgeDeIngresso } from './ingresso'
+import { badgeDeNivelamento, CARGO_EXAMINADOR, type NivelamentoPerfil } from './nivelamento'
 import type {
   Badge,
   CacaCongelada,
@@ -169,6 +170,8 @@ export function computeBadges(input: {
   equipe?: CargoDoSemestre[]
   /** Desafios de ingresso em que a pessoa entrou: um distintivo por edição. */
   ingressos?: IngressoPerfil[]
+  /** Nivelamentos em que a pessoa foi avaliada, o mais recente primeiro. */
+  nivelamentos?: NivelamentoPerfil[]
 }): Badge[] {
   const badges: Badge[] = []
 
@@ -185,11 +188,11 @@ export function computeBadges(input: {
   }
 
   // 0.1 Diretoria — quem teve cargo em semestres encerrados, um por
-  // semestre. DJ não conta (decisão da organização); fica guardado, mas
-  // não premia. Sem cargo além de DJ, não há distintivo.
+  // semestre. DJ não conta (decisão da organização) nem quem só examinou
+  // no nivelamento; ficam guardados, mas não premiam.
   for (const grupo of porSemestre(input.equipe ?? [])) {
     const cargos = grupo.cargos
-      .filter((c) => !ehDj(c))
+      .filter((c) => !ehDj(c) && c !== CARGO_EXAMINADOR)
       .sort((a, b) => pesoCargo(a) - pesoCargo(b))
     if (cargos.length === 0) continue
     const { ano, numero } = semestreDe(referenciaDoPeriodo(grupo.inicio, grupo.fim))
@@ -200,7 +203,7 @@ export function computeBadges(input: {
       descricao: cargos.join(' · '),
       tipo: `Diretoria · ${rotuloDoPeriodo(grupo.inicio, grupo.fim)}`,
       regra:
-        'Dado a quem tinha cargo na equipe quando o semestre foi encerrado (DJ não conta). Fica para sempre.',
+        'Dado a quem tinha cargo na equipe quando o semestre foi encerrado (DJ e examinador não contam). Fica para sempre.',
       congelado: true,
     })
   }
@@ -217,6 +220,9 @@ export function computeBadges(input: {
 
   // 0.6 Ingresso do Forró na Rep — um por edição, acumula entre semestres
   for (const i of input.ingressos ?? []) badges.push(badgeDeIngresso(i))
+
+  // 0.7 Nivelamento — um por exame em que a pessoa foi avaliada
+  for (const n of input.nivelamentos ?? []) badges.push(badgeDeNivelamento(n))
 
   // 1. Turma e função na dança (ex.: "Condutor(a) · Avançado")
   for (const m of input.turmas) {

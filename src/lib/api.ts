@@ -1,3 +1,14 @@
+import type {
+  AcaoFila,
+  FilaNivelamento,
+  MinhasFichas,
+  Nivelamento,
+  NivelamentoInput,
+  NivelamentoPerfil,
+  Notas,
+  ResultadoNivelamento,
+  Veredito,
+} from './nivelamento'
 import type { ItemPlano, ItemPlanoInput, ItemSolto, Planejamento } from './planejamento'
 import type { Coordenada } from './geo'
 import type { EventoDivulgacao, TipoEventoDivulgacao } from './metricasDivulgacao'
@@ -495,6 +506,43 @@ export interface ForroApi {
   salvarItemPlano(item: ItemPlanoInput): Promise<void>
   /** Tirar uma turma leva junto as trocas e a escala dela. */
   removerItemPlano(id: string): Promise<void>
+
+  // ---- Dia do nivelamento (migração 053) ----
+  /** Os recentes e os de que participei, com a minha situação; [] sem a 053. */
+  listNivelamentos(): Promise<Nivelamento[]>
+  /** Inscreve ou, se já inscrito, troca a função. */
+  inscreverNivelamento(exameId: string, papel: PapelDanca): Promise<void>
+  desistirNivelamento(inscricaoId: string): Promise<void>
+  /** Minha ficha avaliada (depois de liberada) ou a de quem avaliei. */
+  resultadoNivelamento(inscricaoId: string): Promise<ResultadoNivelamento>
+  nivelamentosDoPerfil(userId: string): Promise<NivelamentoPerfil[]>
+  /** Mesa: a fila inteira. Para a organização, vem também o veredito. */
+  filaNivelamento(id: string): Promise<FilaNivelamento>
+  /** Chama o próximo (ou a pessoa indicada) e sorteia a banca. Devolve a inscrição. */
+  chamarNivelamento(exameId: string, inscricaoId?: string): Promise<string>
+  moverNaFila(inscricaoId: string, acao: AcaoFila): Promise<void>
+  /** Mesa: inscreve alguém na mão. No dia, já entra na fila. */
+  adicionarNaFila(exameId: string, userId: string, papel: PapelDanca): Promise<void>
+  /** Examinador: quem avalio e avaliei. */
+  minhasFichasNivelamento(id: string): Promise<MinhasFichas>
+  /** Soma as notas às já guardadas. `observacao` nula = não mexe. */
+  salvarFichaNivelamento(
+    inscricaoId: string,
+    notas: Notas,
+    observacao: string | null,
+    enviar: boolean,
+  ): Promise<void>
+  decidirNivelamento(inscricaoId: string, veredito: Veredito): Promise<void>
+  /** Examinador: entra no sorteio ou faz uma pausa. */
+  disponivelNivelamento(id: string, disponivel: boolean): Promise<void>
+  /** Organização: cria (sem `id`) ou atualiza. Devolve o id. */
+  salvarNivelamento(n: NivelamentoInput): Promise<string>
+  removerNivelamento(id: string): Promise<void>
+  /** Põe no grupo de um nível e dá o cargo; `papeis` vazio tira do grupo. */
+  definirExaminador(exameId: string, userId: string, papeis: PapelDanca[]): Promise<void>
+  definirMesa(id: string, userIds: string[]): Promise<void>
+  /** Mostra o resultado aos alunos; false recolhe. */
+  liberarNivelamento(id: string, liberar: boolean): Promise<void>
 
   /** Nível e primeira aula da trilha de uma turma. */
   definirTrilhaDaTurma(turma: string, nivel: NivelTrilha | null, inicio: string | null): Promise<void>

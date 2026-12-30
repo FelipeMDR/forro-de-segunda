@@ -1,5 +1,6 @@
 import type { ForroApi } from './api'
 import { computeBadges } from './badges'
+import type { NivelamentoPerfil } from './nivelamento'
 import { equipeDaCaca, papelEfetivo, progressoCaca } from './caca'
 import {
   computeStreak,
@@ -87,6 +88,7 @@ export async function carregarPerfilStats(
     equipe,
     destaques,
     ingressos,
+    nivelamentos,
   ] = await Promise.all([
     api.checkinsDe(userId),
     api.contarDesafios(userId),
@@ -114,6 +116,8 @@ export async function carregarPerfilStats(
     api.destaquesDe(userId).catch(() => undefined),
     // Sem a migração 043 não há desafio de ingresso: o perfil vale sem isso
     api.ingressosDoPerfil(userId).catch(() => [] as IngressoPerfil[]),
+    // Sem a migração 053 não há nivelamentos
+    api.nivelamentosDoPerfil(userId).catch(() => [] as NivelamentoPerfil[]),
   ])
 
   // Uma noite só entra na conta se a foto marcou ponto em algum desafio
@@ -157,6 +161,7 @@ export async function carregarPerfilStats(
       formaturas,
       equipe,
       ingressos,
+      nivelamentos,
     }),
     destaques,
   }

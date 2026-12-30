@@ -27,6 +27,8 @@ import type { PessoaMatricula } from './matricula'
 import { NOME_PADRAO } from './nome'
 import { ordenarFila } from './filaMusica'
 import { ordenarPassos, REGRAS_PADRAO, somaDias, videoDoYoutube } from './trilha'
+import type { AcaoFila, NivelamentoInput, Notas, Veredito } from './nivelamento'
+import { NivelamentoDemo, semearNivelamento, type EstadoNivelamento } from './nivelamentoDemo'
 import type { ItemPlano, ItemPlanoInput, ItemSolto, Planejamento } from './planejamento'
 import { planejamentoDemo } from './planejamentoDemo'
 import { compactarNotificacoes } from './notificacoes'
@@ -226,6 +228,8 @@ interface DB {
     meta: number
     total_equipe: number
   }>
+  /** Dia do nivelamento (migração 053), semeado no primeiro uso. */
+  nivelamento?: EstadoNivelamento
   alunos: AlunoCadastrado[]
   turmas: Turma[]
   cargos: Cargo[]
@@ -1048,6 +1052,8 @@ export class DemoApi implements ForroApi {
         : [],
     }
     this.db.checkins.push(row)
+    // No dia do nivelamento, a foto põe na fila (gatilho da migração 053)
+    await this.nivelamento((n) => n.aoFazerCheckin())
     this.persist()
     this.notifyFeed()
   }
@@ -2516,6 +2522,91 @@ export class DemoApi implements ForroApi {
   async removerAulaSemVideo(id: string) {
     this.db.trilhaAulasSemVideo = (this.db.trilhaAulasSemVideo ?? []).filter((a) => a.id !== id)
     this.persist()
+  }
+
+// ---- Dia do nivelamento (migração 053) ----
+
+  /** Roda sobre o estado do nivelamento e guarda o que mudou. */
+  private async nivelamento<T>(fazer: (n: NivelamentoDemo) => T): Promise<T> {
+    if (!this.db.nivelamento) {
+      await this.listPlanejamentos()
+      const { profiles, roles } = this.db
+      this.db.nivelamento = semearNivelamento(this.db.planejamentoItens ?? [], {
+        organizadora: profiles.find((p) => roles[p.id] === 'organizador')?.id ?? '',
+        aluna: profiles[0].id,
+      })
+    }
+    const r = fazer(
+      new NivelamentoDemo(this.db.nivelamento, {
+        uid: this.uid(),
+        organizador: (id) => this.db.roles[id] === 'organizador',
+        perfil: (id) => {
+          const p = this.db.profiles.find((x) => x.id === id)
+          return p && { user_id: id, nome: p.nome, avatar_url: p.avatar_url, cargos: p.cargos }
+        },
+        fezCheckinHoje: (id) =>
+          this.db.checkins.some(
+            (c) => c.user_id === id && toISODate(new Date(c.criado_em)) === toISODate(new Date()),
+          ),
+      }),
+    )
+    this.persist()
+    return r
+  }
+
+  listNivelamentos() {
+    return this.nivelamento((n) => n.ver())
+  }
+  inscreverNivelamento(exameId: string, papel: PapelDanca) {
+    return this.nivelamento((n) => n.inscrever(exameId, papel))
+  }
+  desistirNivelamento(inscricaoId: string) {
+    return this.nivelamento((n) => n.desistir(inscricaoId))
+  }
+  resultadoNivelamento(inscricaoId: string) {
+    return this.nivelamento((n) => n.resultado(inscricaoId))
+  }
+  nivelamentosDoPerfil(userId: string) {
+    return this.nivelamento((n) => n.doPerfil(userId))
+  }
+  filaNivelamento(id: string) {
+    return this.nivelamento((n) => n.fila(id))
+  }
+  chamarNivelamento(exameId: string, inscricaoId?: string) {
+    return this.nivelamento((n) => n.chamar(exameId, inscricaoId))
+  }
+  moverNaFila(inscricaoId: string, acao: AcaoFila) {
+    return this.nivelamento((n) => n.mover(inscricaoId, acao))
+  }
+  adicionarNaFila(exameId: string, userId: string, papel: PapelDanca) {
+    return this.nivelamento((n) => n.adicionar(exameId, userId, papel))
+  }
+  minhasFichasNivelamento(id: string) {
+    return this.nivelamento((n) => n.minhasFichas(id))
+  }
+  salvarFichaNivelamento(inscricaoId: string, notas: Notas, observacao: string | null, enviar: boolean) {
+    return this.nivelamento((n) => n.salvarFicha(inscricaoId, notas, observacao, enviar))
+  }
+  decidirNivelamento(inscricaoId: string, veredito: Veredito) {
+    return this.nivelamento((n) => n.decidir(inscricaoId, veredito))
+  }
+  disponivelNivelamento(id: string, disponivel: boolean) {
+    return this.nivelamento((n) => n.disponivel(id, disponivel))
+  }
+  salvarNivelamento(dados: NivelamentoInput) {
+    return this.nivelamento((n) => n.salvar(dados))
+  }
+  removerNivelamento(id: string) {
+    return this.nivelamento((n) => n.remover(id))
+  }
+  definirExaminador(exameId: string, userId: string, papeis: PapelDanca[]) {
+    return this.nivelamento((n) => n.definirExaminador(exameId, userId, papeis))
+  }
+  definirMesa(id: string, userIds: string[]) {
+    return this.nivelamento((n) => n.definirMesa(id, userIds))
+  }
+  liberarNivelamento(id: string, liberar: boolean) {
+    return this.nivelamento((n) => n.liberar(id, liberar))
   }
 
   async listPlanejamentos(): Promise<Planejamento[]> {

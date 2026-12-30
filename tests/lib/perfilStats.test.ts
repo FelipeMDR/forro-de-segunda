@@ -20,6 +20,7 @@ const apiVazia = {
   equipeDe: async () => [],
   destaquesDe: async () => null,
   ingressosDoPerfil: async () => [],
+  nivelamentosDoPerfil: async () => [],
 } as unknown as ForroApi
 
 const convite = async (papelPrincipal: 'Condutor(a)' | null | undefined) => {

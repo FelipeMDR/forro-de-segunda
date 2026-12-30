@@ -96,6 +96,8 @@ export function planejamentoDemo(agora: Date): { plano: Planejamento; itens: Ite
     ['Iniciante 02', 'Deslocamento', 'Troca de lado', 'Abrir e ocupar os espaços'],
     ['Intermediário', 'Condução', 'Condução', 'Convidar no tempo certo, sem força'],
     ['Avançado', 'Musicalidade', 'Expressão', 'Dançar o que a música pede'],
+    ['Avançado', 'Musicalidade', 'Improviso', 'Sair do combinado sem perder o par'],
+    ['Avançado', 'Condução', 'Deslocamento', 'Usar o salão inteiro com conforto'],
   ])
     novo('conceito', { trilha, grupo, nome, descricao })
 
@@ -111,6 +113,7 @@ export function planejamentoDemo(agora: Date): { plano: Planejamento; itens: Ite
   novo('regra', { secao: 'estrelas', titulo: '2 estrelas', texto: 'Precisa treinar mais.' })
   novo('regra', { secao: 'estrelas', titulo: '1 estrela', texto: 'Ainda não consegue fazer.' })
   novo('regra', { secao: 'avaliacao', titulo: 'Como funciona', texto: 'Exemplo de texto: aqui fica a explicação da avaliação.' })
+  novo('corte', { trilha: 'Iniciante 01', faixa: '', reprova: '2', conversa: '1', conversa2: '3' })
   novo('corte', { trilha: 'Iniciante 02', faixa: '', reprova: '3', conversa: '2', conversa2: '3' })
   novo('pendencia', { titulo: 'Som da festa', texto: 'Ver quem leva a caixa.', feita: false })
   novo('pendencia', { titulo: 'Reservar o salão', texto: 'Confirmado de segunda a quinta.', feita: true })

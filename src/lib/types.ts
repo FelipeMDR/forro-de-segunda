@@ -672,6 +672,8 @@ export interface Badge {
    * detalhe não mostra próximo marco nem total até agora.
    */
   congelado?: boolean
+  /** Botão no detalhe (a avaliação do nivelamento, só no próprio perfil). */
+  link?: { para: string; rotulo: string }
 }
 
 /**
@@ -759,6 +761,7 @@ export const CARGOS_PADRAO = [
   'Membro de Comunicação',
   'Membro de Recursos',
   'DJ',
+  'Examinador(a)',
 ] as const
 
 /** Peso hierárquico do cargo (menor = mais alto). Usado para destacar. */
@@ -802,6 +805,7 @@ export function emojiCargo(nome: string): string {
   if (n.includes('recurso')) return '💰'
   if (n.includes('rh') || n.includes('humanos')) return '🤝'
   if (n.split(/[^a-z]+/).includes('dj')) return '💿'
+  if (n.includes('examinador')) return '📝'
   return '🎖️'
 }
 
