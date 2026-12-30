@@ -302,6 +302,7 @@ export function ProfilePage() {
       <FavoritosGrid
         userId={profile.id}
         favoritos={favoritos}
+        encerramentos={encerramentos}
         guardadosNoSemestre={
           favoritos && encerramentos ? favoritosDoSemestreAtual(favoritos, encerramentos) : null
         }

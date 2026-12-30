@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { favoritosDoSemestreAtual, periodoDe, podeMudarFavorito } from '../../src/lib/favoritos'
+import {
+  favoritosDoSemestreAtual,
+  favoritosPorSemestre,
+  periodoDe,
+  podeMudarFavorito,
+} from '../../src/lib/favoritos'
 
 const encerramentos = ['2026-07-10T22:00:00.000Z', '2026-12-11T22:00:00.000Z']
 
@@ -55,5 +60,51 @@ describe('podeMudarFavorito', () => {
 
   it('enquanto não sabe dos encerramentos, não deixa tirar', () => {
     expect(podeMudarFavorito(foto('2027-01-05T22:00:00.000Z', true), null)).toBe(false)
+  })
+})
+
+describe('favoritosPorSemestre', () => {
+  const resumo = (datas: string[], enc: string[]) =>
+    favoritosPorSemestre(
+      datas.map((criado_em) => ({ criado_em })),
+      enc,
+    ).map((g) => [g.rotulo, g.fotos.length])
+
+  it('separa pelo semestre em que a foto foi tirada, na ordem recebida', () => {
+    expect(
+      resumo(
+        [
+          '2027-03-08T22:00:00.000Z',
+          '2026-11-30T22:00:00.000Z',
+          '2026-09-07T22:00:00.000Z',
+          '2026-04-06T22:00:00.000Z',
+        ],
+        encerramentos,
+      ),
+    ).toEqual([
+      ['1º semestre de 2027', 1],
+      ['2º semestre de 2026', 2],
+      ['1º semestre de 2026', 1],
+    ])
+  })
+
+  it('férias e o semestre seguinte têm o mesmo nome: um grupo só', () => {
+    expect(
+      resumo(
+        ['2027-03-08T22:00:00.000Z', '2027-01-12T22:00:00.000Z'],
+        [...encerramentos, '2027-02-10T22:00:00.000Z'],
+      ),
+    ).toEqual([['1º semestre de 2027', 2]])
+  })
+
+  it('sem encerramento nenhum, vale a metade do ano da foto', () => {
+    expect(resumo(['2026-11-30T22:00:00.000Z', '2026-04-06T22:00:00.000Z'], [])).toEqual([
+      ['2º semestre de 2026', 1],
+      ['1º semestre de 2026', 1],
+    ])
+  })
+
+  it('sem favoritos, sem grupos', () => {
+    expect(resumo([], encerramentos)).toEqual([])
   })
 })

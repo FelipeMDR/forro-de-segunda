@@ -216,7 +216,8 @@ Pilha de cartões:
    presenças · desafios · duplas. E, se o semestre estiver encerrado, o
    botão da Retrospectiva
 2. **🎖️ Distintivos** — grade 2 colunas, emoji + título + descrição
-3. **⭐ Favoritos** — grade 3 colunas de miniaturas quadradas
+3. **⭐ Favoritos** — grade 3 colunas de miniaturas, com o semestre das
+   fotos como título de cada grupo
 4. *(só no próprio)* **Meus dados e acesso** — nome, e-mail, senha
 5. *(só no próprio)* Instalar o app · Lembretes push · Sair da conta
 

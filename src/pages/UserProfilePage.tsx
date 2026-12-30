@@ -13,6 +13,7 @@ import { useEstiloNivel } from '../lib/metais'
 import { carregarPerfilStats, type PerfilStats } from '../lib/perfilStats'
 import type { Badge, CheckinFavorito, ParceiroPossivel, Profile } from '../lib/types'
 import { useLembrado } from '../lib/memoriaTelas'
+import { useEncerramentos } from '../lib/useEncerramentos'
 
 /**
  * "Dancei com" no perfil de alguém.
@@ -137,6 +138,7 @@ export function UserProfilePage() {
     `perfil:${id}:destaques`,
     undefined,
   )
+  const encerramentos = useEncerramentos()
   const [favoritos, setFavoritos] = useLembrado<CheckinFavorito[] | null>(
     `perfil:${id}:favoritos`,
     null,
@@ -249,6 +251,7 @@ export function UserProfilePage() {
       <FavoritosGrid
         userId={perfil.id}
         favoritos={favoritos}
+        encerramentos={encerramentos}
         vazio={`${primeiroNome} ainda não guardou nenhum check-in nos favoritos.`}
       />
     </div>

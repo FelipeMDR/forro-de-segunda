@@ -1,3 +1,5 @@
+import { rotuloDoPeriodo, rotuloDoSemestre } from './retrospectiva'
+
 /**
  * Período de favoritos de um instante: quantos "Encerrar semestre"
  * aconteceram ANTES dele. Fotos com o mesmo número são do mesmo
@@ -43,4 +45,37 @@ export function podeMudarFavorito(
   encerramentos: string[] | null,
 ): boolean {
   return !foto.favorito || deSemestreEncerrado(foto.criado_em, encerramentos) === false
+}
+
+/** "2º semestre de 2026": o semestre em que a foto foi tirada. */
+function semestreDaFoto(criadoEm: string, encerramentos: string[]): string {
+  if (encerramentos.length === 0) {
+    // Nunca se encerrou um semestre pelo app: vale a metade do ano da foto
+    const d = new Date(criadoEm)
+    return rotuloDoSemestre(new Date(d.getFullYear(), d.getMonth() < 6 ? 0 : 6, 1))
+  }
+  const p = periodoDe(criadoEm, encerramentos)
+  const inicio = p > 0 ? encerramentos[p - 1] : null
+  return p < encerramentos.length
+    ? rotuloDoPeriodo(inicio, encerramentos[p])
+    : rotuloDoSemestre(new Date(encerramentos[p - 1]))
+}
+
+/**
+ * Favoritos separados pelo semestre em que foram tirados, na ordem em
+ * que vieram (mais novos primeiro). Períodos vizinhos de mesmo nome (a
+ * turma de férias e o semestre que vem depois dela) ficam num grupo só.
+ */
+export function favoritosPorSemestre<T extends { criado_em: string }>(
+  favoritos: T[],
+  encerramentos: string[],
+): { rotulo: string; fotos: T[] }[] {
+  const grupos: { rotulo: string; fotos: T[] }[] = []
+  for (const f of favoritos) {
+    const rotulo = semestreDaFoto(f.criado_em, encerramentos)
+    const ultimo = grupos.at(-1)
+    if (ultimo?.rotulo === rotulo) ultimo.fotos.push(f)
+    else grupos.push({ rotulo, fotos: [f] })
+  }
+  return grupos
 }

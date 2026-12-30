@@ -6,6 +6,7 @@ import { Spinner } from './Spinner'
 import { BotaoIcone, Folha } from './ui'
 import { EMOJI_CACA, type ProfessorCaca } from '../lib/caca'
 import { formatRelative } from '../lib/dates'
+import { favoritosPorSemestre } from '../lib/favoritos'
 import type { PerfilStats } from '../lib/perfilStats'
 import { colecao, conquistado, escolherDestaques } from '../lib/destaques'
 import {
@@ -111,18 +112,22 @@ export function StatsRow({
 }
 
 /**
- * Galeria dos check-ins favoritos, em 4:5 como no feed. Tocar numa abre
- * os favoritos como um feed (`FavoritosPage`), já na foto tocada.
+ * Galeria dos check-ins favoritos, em 4:5 como no feed, separada pelo
+ * semestre em que cada foto foi tirada. Tocar numa abre os favoritos como
+ * um feed (`FavoritosPage`), já na foto tocada.
  */
 export function FavoritosGrid({
   userId,
   favoritos,
+  encerramentos,
   vazio,
   guardadosNoSemestre = null,
 }: {
   /** Dono dos favoritos — para onde a miniatura leva. */
   userId: string
   favoritos: CheckinFavorito[] | null
+  /** De `useEncerramentos`: dão nome ao semestre de cada foto. */
+  encerramentos: string[] | null
   vazio: string
   /**
    * Só no próprio perfil: quantos favoritos são do semestre em andamento,
@@ -140,29 +145,36 @@ export function FavoritosGrid({
           </span>
         )}
       </div>
-      {favoritos === null ? (
+      {favoritos === null || encerramentos === null ? (
         <Spinner />
       ) : favoritos.length === 0 ? (
         <p className="px-1 text-sm leading-snug text-ink3">{vazio}</p>
       ) : (
-        <div className="grid grid-cols-3 gap-1 overflow-hidden rounded-2xl">
-          {favoritos.map((f) => (
-            <Link
-              key={f.id}
-              to={`/perfil/${userId}/favoritos?foto=${f.id}`}
-              aria-label={f.legenda ?? `Favorito de ${formatRelative(f.criado_em)}`}
-            >
-              {f.foto_url ? (
-                <img
-                  src={f.foto_url}
-                  alt={f.legenda ?? ''}
-                  loading="lazy"
-                  className="aspect-[4/5] w-full bg-sf2 object-cover"
-                />
-              ) : (
-                <span className="listras block aspect-[4/5] w-full bg-marinho-600" />
-              )}
-            </Link>
+        <div className="flex flex-col gap-5">
+          {favoritosPorSemestre(favoritos, encerramentos).map(({ rotulo, fotos }) => (
+            <div key={rotulo} className="flex flex-col gap-2">
+              <h3 className="px-1 text-sm font-bold text-ink2">{rotulo}</h3>
+              <div className="grid grid-cols-3 gap-1 overflow-hidden rounded-2xl">
+                {fotos.map((f) => (
+                  <Link
+                    key={f.id}
+                    to={`/perfil/${userId}/favoritos?foto=${f.id}`}
+                    aria-label={f.legenda ?? `Favorito de ${formatRelative(f.criado_em)}`}
+                  >
+                    {f.foto_url ? (
+                      <img
+                        src={f.foto_url}
+                        alt={f.legenda ?? ''}
+                        loading="lazy"
+                        className="aspect-[4/5] w-full bg-sf2 object-cover"
+                      />
+                    ) : (
+                      <span className="listras block aspect-[4/5] w-full bg-marinho-600" />
+                    )}
+                  </Link>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       )}
