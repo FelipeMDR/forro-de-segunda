@@ -11,6 +11,7 @@ import { formatDate, formatRelative } from '../lib/dates'
 import { PAGINA_NOTIFICACOES } from '../lib/types'
 import type { Notificacao } from '../lib/types'
 import { useLembrado } from '../lib/memoriaTelas'
+import { textoDaResposta } from '../components/nivelamento'
 
 /**
  * Convite da retrospectiva.
@@ -42,6 +43,8 @@ function textoDe(n: Notificacao): string {
       ? `marcou você como dupla na noite de ${n.data ? formatDate(n.data) : 'hoje'}`
       : 'confirmou a dupla com você'
   }
+  if (n.tipo === 'convite')
+    return `convidou você para o exame final do nivelamento, em ${formatDate(n.data!)}${n.detalhe ? `, às ${n.detalhe}` : ''}`
   if (n.tipo === 'reacao') return 'reagiu à sua foto'
   return `comentou: "${n.detalhe ?? ''}"`
 }
@@ -49,8 +52,8 @@ function textoDe(n: Notificacao): string {
 /**
  * Um aviso. Reação e comentário levam à publicação (é o que resolve "não
  * sei de qual foto ela está falando"); tocar no rosto ou no nome leva ao
- * perfil de quem fez. A dupla pendente é o único que pede resposta, com
- * os dois botões em tamanho de verdade.
+ * perfil de quem fez. A dupla e o convite pendentes são os que pedem
+ * resposta, com os dois botões em tamanho de verdade.
  */
 function Aviso({
   n,
@@ -64,7 +67,8 @@ function Aviso({
   onResponder: (aceitar: boolean) => void
 }) {
   const navigate = useNavigate()
-  const temPost = n.tipo !== 'dupla' && !!n.checkin_id
+  const temPost = !!n.checkin_id
+  const destino = temPost ? `/publicacao/${n.checkin_id}` : n.tipo === 'convite' ? '/nivelamento' : null
   const abrirPerfil = (e: MouseEvent) => {
     e.stopPropagation()
     navigate(`/perfil/${n.autor.id}`)
@@ -73,15 +77,11 @@ function Aviso({
   return (
     <div className={`flex flex-col gap-3 rounded-[20px] p-3.5 ${aceso ? 'bg-sf' : ''}`}>
       <div
-        role={temPost ? 'link' : undefined}
-        tabIndex={temPost ? 0 : undefined}
-        onClick={temPost ? () => navigate(`/publicacao/${n.checkin_id}`) : undefined}
-        onKeyDown={
-          temPost
-            ? (e) => e.key === 'Enter' && navigate(`/publicacao/${n.checkin_id}`)
-            : undefined
-        }
-        className={`flex items-start gap-3 text-left ${temPost ? 'cursor-pointer' : ''}`}
+        role={destino ? 'link' : undefined}
+        tabIndex={destino ? 0 : undefined}
+        onClick={destino ? () => navigate(destino) : undefined}
+        onKeyDown={destino ? (e) => e.key === 'Enter' && navigate(destino) : undefined}
+        className={`flex items-start gap-3 text-left ${destino ? 'cursor-pointer' : ''}`}
       >
         <button
           type="button"
@@ -127,7 +127,7 @@ function Aviso({
             onClick={() => onResponder(true)}
             className="h-[46px] flex-1 rounded-[14px] border-2 border-preto bg-verde-500 text-[15px] font-extrabold text-preto disabled:opacity-50"
           >
-            Confirmar
+            {n.tipo === 'convite' ? 'Vou participar' : 'Confirmar'}
           </button>
           <button
             type="button"
@@ -135,7 +135,7 @@ function Aviso({
             onClick={() => onResponder(false)}
             className="h-[46px] flex-1 rounded-[14px] border-[1.5px] border-linha bg-sf text-[15px] font-bold text-ink disabled:opacity-50"
           >
-            Não rolou
+            {n.tipo === 'convite' ? 'Não posso' : 'Não rolou'}
           </button>
         </div>
       )}
@@ -245,13 +245,16 @@ export function NotificacoesPage() {
     if (!n.data) return
     setOcupado(n.id)
     try {
-      if (aceitar) await api.marcarDupla(n.autor.id, n.data)
+      if (n.inscricao_id) await api.responderConvite(n.inscricao_id, aceitar)
+      else if (aceitar) await api.marcarDupla(n.autor.id, n.data)
       else await api.desmarcarDupla(n.autor.id, n.data)
       await carregar()
       toast(
-        aceitar
-          ? `Dupla confirmada com ${n.autor.nome.split(' ')[0]}. Conta nas Parcerias e na Forródex.`
-          : 'Marcação recusada',
+        n.inscricao_id
+          ? textoDaResposta(aceitar)
+          : aceitar
+            ? `Dupla confirmada com ${n.autor.nome.split(' ')[0]}. Conta nas Parcerias e na Forródex.`
+            : 'Marcação recusada',
       )
     } catch (e) {
       toast((e as Error).message, 'erro')

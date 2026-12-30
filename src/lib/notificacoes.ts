@@ -41,3 +41,21 @@ export function compactarNotificacoes(itens: Notificacao[]): Notificacao[] {
     return true
   })
 }
+
+/**
+ * Uma página do painel: da mais nova para a mais velha, sem repetição.
+ *
+ * Convite sem resposta fica no topo da primeira página, tenha a idade que
+ * tiver: ele espera dias por uma resposta, e quinze curtidas novas não
+ * podem empurrá-lo para fora da tela.
+ */
+export function paginaDeAvisos(
+  itens: Notificacao[],
+  { limite, antesDe }: { limite?: number; antesDe?: string } = {},
+): Notificacao[] {
+  const espera = (n: Notificacao) => n.tipo === 'convite' && n.pendente === true
+  const resto = itens
+    .filter((n) => !espera(n) && (!antesDe || n.criado_em < antesDe))
+    .sort((a, b) => b.criado_em.localeCompare(a.criado_em))
+  return [...(antesDe ? [] : itens.filter(espera)), ...compactarNotificacoes(resto)].slice(0, limite)
+}

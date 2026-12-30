@@ -24,6 +24,7 @@ beforeEach(() => {
 })
 
 const entrar = (api: DemoApi, fim: string) => api.signInTelefone(`11 98888-000${fim}`, 'forro123')
+const MARIA = '1'
 const ANA = '3'
 const PEDRO = '4'
 const deHoje = async (api: DemoApi) => (await api.listNivelamentos())[0]
@@ -35,7 +36,7 @@ describe('nivelamento no demo', () => {
     let n = await deHoje(api)
     const [ini1, ini2, av] = n.exames
     await api.inscreverNivelamento(ini1.id, 'Conduzido(a)')
-    await expect(api.inscreverNivelamento(av.id, 'Conduzido(a)')).rejects.toThrow('níveis seguidos')
+    await expect(api.inscreverNivelamento(av.id, 'Conduzido(a)')).rejects.toThrow('por convite')
     await api.inscreverNivelamento(ini2.id, 'Conduzido(a)')
     await api.desistirNivelamento((await deHoje(api)).inscricoes[1].id)
 
@@ -113,6 +114,44 @@ describe('nivelamento no demo', () => {
     await api.salvarFichaNivelamento(id, Object.fromEntries(conceitos.map((c) => [c.id, 3])), null, true)
     a = (await api.minhasFichasNivelamento(n.id)).avaliacoes[0]
     expect(a.fichas.every((f) => f.notas)).toBe(true)
+  })
+
+  it('exame final: o convite chega nos avisos, a pessoa responde e a organização acompanha', async () => {
+    const api = new DemoApi()
+    await entrar(api, ANA)
+    const n = await deHoje(api)
+    const final = n.exames[2]
+    const pedro = (await api.listPerfisPublicos()).find((p) => p.nome === 'Pedro Baião')!
+    const resposta = async () =>
+      (await api.filaNivelamento(n.id)).exames[2].inscricoes.find((i) => i.user_id === pedro.id)?.situacao
+    await api.convidarExameFinal(final.id, pedro.id, 'Conduzido(a)')
+    await expect(api.convidarExameFinal(final.id, pedro.id, 'Conduzido(a)')).rejects.toThrow('já foi convidada')
+    expect(await resposta()).toBe('convidado')
+
+    await entrar(api, PEDRO)
+    await expect(api.convidarExameFinal(final.id, pedro.id, null)).rejects.toThrow('organização')
+    const antes = await api.contarNaoLidas()
+    const [aviso] = await api.listNotificacoes({ limite: 1 })
+    expect(aviso).toMatchObject({ tipo: 'convite', pendente: true, autor: { nome: 'Ana Xote' }, detalhe: '11:00' })
+    await api.marcarNotificacoesVistas()
+    expect(await api.contarNaoLidas()).toBeGreaterThan(0) // sem resposta, o número continua
+    await api.responderConvite(aviso.inscricao_id!, true)
+    expect(await api.contarNaoLidas()).toBeLessThan(antes)
+    await expect(api.desistirNivelamento(aviso.inscricao_id!)).rejects.toThrow('cancelada')
+    await api.responderConvite(aviso.inscricao_id!, false)
+    expect((await api.listNotificacoes()).some((x) => x.tipo === 'convite')).toBe(false)
+
+    await entrar(api, ANA)
+    expect(await resposta()).toBe('recusou')
+    await api.convidarExameFinal(final.id, pedro.id, 'Condutor(a)')
+    await api.convidarExameFinal(final.id, pedro.id, null)
+    expect(await resposta()).toBeUndefined()
+
+    // A Maria não respondeu, mas apareceu
+    await entrar(api, MARIA)
+    expect((await deHoje(api)).inscricoes).toMatchObject([{ situacao: 'convidado' }])
+    await api.createCheckin(new Blob(['x'], { type: 'image/jpeg' }), '')
+    expect((await deHoje(api)).inscricoes).toMatchObject([{ situacao: 'na_fila', na_frente: 1 }])
   })
 
   it('a organização monta outro, escolhe examinador e mesa, e apaga', async () => {

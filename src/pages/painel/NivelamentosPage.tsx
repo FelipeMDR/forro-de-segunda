@@ -4,6 +4,7 @@ import { Avatar } from '../../components/Avatar'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { Icone } from '../../components/Icone'
+import { FolhaFuncao } from '../../components/nivelamento'
 import { Spinner } from '../../components/Spinner'
 import {
   BotaoAcao,
@@ -30,8 +31,10 @@ import {
   BANCAS,
   defExame,
   duplasDe,
+  exameNaFrase,
   inscricoesAbertas,
   nomeExame,
+  porConvite,
   semBancaPara,
   semDecisao,
   VEREDITO,
@@ -40,9 +43,10 @@ import {
   type FilaNivelamento,
   type InscricaoFila,
   type NivelExame,
+  type SituacaoInscricao,
   type Veredito,
 } from '../../lib/nivelamento'
-import { PAPEIS_DANCA, type PapelDanca } from '../../lib/types'
+import { PAPEIS_DANCA, type PapelDanca, type Profile } from '../../lib/types'
 import { useAtualizacaoPeriodica } from '../../lib/useAtualizacaoPeriodica'
 import { useNivelamentos } from '../../lib/useNivelamentos'
 import { Dica, EscolherPessoa } from './contexto'
@@ -146,7 +150,7 @@ export function DetalheNivelamentoPage() {
   // No dia, e depois dele, o que interessa é o resultado
   const aba =
     (params.get('aba') as Aba | null) ?? (toISODate(new Date()) >= fila.data ? 'resultado' : 'equipe')
-  const inscritos = fila.exames.reduce((s, e) => s + e.inscricoes.length, 0)
+  const inscritos = fila.exames.reduce((s, e) => s + e.inscricoes.filter((i) => i.situacao !== 'recusou').length, 0)
   return (
     <Tela>
       <Cabecalho
@@ -173,7 +177,7 @@ export function DetalheNivelamentoPage() {
           ]}
         />
         {aba === 'equipe' && <Equipe fila={fila} fazer={fazer} />}
-        {aba === 'inscritos' && <Inscritos fila={fila} />}
+        {aba === 'inscritos' && <Inscritos fila={fila} fazer={fazer} />}
         {aba === 'resultado' && <Resultado fila={fila} fazer={fazer} />}
       </div>
       <MenuAcoes
@@ -452,7 +456,9 @@ function Duplas({ exame, fazer }: { exame: ExameFila; fazer: Fazer }) {
   )
 }
 
-const SITUACAO = {
+const SITUACAO: Record<SituacaoInscricao, string> = {
+  convidado: 'Sem resposta',
+  recusou: 'Não vai',
   inscrito: 'Não chegou',
   na_fila: 'Na fila',
   chamado: 'Avaliando',
@@ -460,11 +466,108 @@ const SITUACAO = {
   ausente: 'Não apareceu',
 }
 
-function Inscritos({ fila }: { fila: FilaNivelamento }) {
+/** Aqui a pessoa ainda não chegou porque o dia não veio: o que importa é a resposta. */
+const situacaoDoConvite = (s: SituacaoInscricao) => (s === 'inscrito' ? 'Vai' : SITUACAO[s])
+
+/** O exame final não tem inscrição: a organização escolhe quem se apresenta. */
+function Convidados({ exame, fila, fazer }: { exame: ExameFila; fila: FilaNivelamento; fazer: Fazer }) {
+  const { api } = useAuth()
+  const [escolhendo, setEscolhendo] = useState(false)
+  const [quem, setQuem] = useState<Profile | null>(null)
+  const [cancelando, setCancelando] = useState<InscricaoFila | null>(null)
+  const fechado = fila.resultado_em !== null || exame.etapa === 'acabou' || fila.data < toISODate(new Date())
+  const semResposta = exame.inscricoes.filter((i) => i.situacao === 'convidado').length
+  const vazio = exame.inscricoes.length === 0
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <RotuloSecao>Exame final · por convite</RotuloSecao>
+        {semResposta > 0 && <span className="shrink-0 text-[13px] text-ink3">{semResposta} sem resposta</span>}
+      </div>
+      {!fechado && (
+        <Dica>
+          Aqui não tem inscrição: vocês escolhem quem se apresenta. O convite aparece nos Avisos e na tela Hoje da
+          pessoa, e ela responde por lá.
+        </Dica>
+      )}
+      {!vazio && (
+        <div className="flex flex-col">
+          {[...exame.inscricoes]
+            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+            .map((i) => (
+              <div key={i.id} className="flex min-h-[56px] items-center gap-3 border-b border-linha px-2">
+                <Avatar nome={i.nome} url={i.avatar_url} tamanho={38} />
+                {/* A resposta embaixo: ao lado, com o botão, ela cortava o nome */}
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-2">
+                  <span className="truncate text-base font-extrabold">{i.nome}</span>
+                  <span className="flex items-center gap-2 text-[13px] text-ink3">
+                    <Etiqueta cor={i.situacao === 'inscrito' ? 'verde' : i.situacao === 'convidado' ? 'pessego' : 'chip'}>
+                      {situacaoDoConvite(i.situacao)}
+                    </Etiqueta>
+                    {i.papel_danca}
+                  </span>
+                </span>
+                {!fechado && !['chamado', 'avaliado'].includes(i.situacao) && (
+                  <BotaoIcone
+                    icone="fechar"
+                    rotulo={`Cancelar o convite de ${i.nome}`}
+                    tamanhoIcone={18}
+                    onClick={() => setCancelando(i)}
+                  />
+                )}
+              </div>
+            ))}
+        </div>
+      )}
+      {vazio && fechado && <p className="px-1 py-2 text-[15px] text-ink3">Ninguém foi convidado.</p>}
+      {!fechado && (
+        <BotaoSuave bloco onClick={() => setEscolhendo(true)}>
+          <Icone nome="mais" tamanho={18} />
+          Convidar para o exame final
+        </BotaoSuave>
+      )}
+
+      <EscolherPessoa
+        aberta={escolhendo && quem === null}
+        titulo="Quem vai para o exame final?"
+        // Quem recusou pode ser convidado de novo
+        excluir={exame.inscricoes.filter((i) => i.situacao !== 'recusou').map((i) => i.user_id)}
+        onEscolher={setQuem}
+        onFechar={() => setEscolhendo(false)}
+      />
+      <FolhaFuncao
+        pessoa={quem}
+        onFechar={() => setQuem(null)}
+        onEscolher={(p) => {
+          const { id, nome } = quem!
+          setQuem(null)
+          setEscolhendo(false)
+          void fazer(() => api.convidarExameFinal(exame.id, id, p), `Convite enviado para ${nome}`)
+        }}
+      />
+      <Confirmar
+        aberto={cancelando !== null}
+        titulo={`Cancelar o convite de ${cancelando?.nome.split(' ')[0]}?`}
+        texto="O convite some do app da pessoa. Se ela já respondeu, avise também por fora."
+        ok="Cancelar convite"
+        onVoltar={() => setCancelando(null)}
+        onOk={() => {
+          const { user_id } = cancelando!
+          setCancelando(null)
+          void fazer(() => api.convidarExameFinal(exame.id, user_id, null), 'Convite cancelado')
+        }}
+      />
+    </section>
+  )
+}
+
+function Inscritos({ fila, fazer }: { fila: FilaNivelamento; fazer: Fazer }) {
   const total = fila.exames.some((e) => e.inscricoes.length > 0)
+  const final = fila.exames.find(porConvite)
   return (
     <>
-      {fila.exames.map((e) => {
+      {final && <Convidados exame={final} fila={fila} fazer={fazer} />}
+      {fila.exames.filter((e) => !porConvite(e)).map((e) => {
         const quantos = (p: PapelDanca) => e.inscricoes.filter((i) => i.papel_danca === p).length
         return (
           <section key={e.id} className="flex flex-col gap-1">
@@ -498,7 +601,12 @@ function Inscritos({ fila }: { fila: FilaNivelamento }) {
               `nivelamento-inscritos-${fila.data}`,
               ['Exame', 'Nome', 'Função', 'Situação'],
               fila.exames.flatMap((e) =>
-                e.inscricoes.map((i) => [nomeExame(e.nivel), i.nome, i.papel_danca, SITUACAO[i.situacao]]),
+                e.inscricoes.map((i) => [
+                  nomeExame(e.nivel),
+                  i.nome,
+                  i.papel_danca,
+                  porConvite(e) ? situacaoDoConvite(i.situacao) : SITUACAO[i.situacao],
+                ]),
               ),
             )
           }
@@ -522,8 +630,8 @@ function Resultado({ fila, fazer }: { fila: FilaNivelamento; fazer: Fazer }) {
   const reprovados = fila.exames.flatMap((e) => e.inscricoes.filter((i) => i.veredito === 'reprovado'))
   const esperando = fila.exames.reduce((s, e) => s + e.inscricoes.filter((i) => i.situacao === 'na_fila').length, 0)
   const naoComecaram = fila.exames
-    .filter((e) => e.etapa === 'depois' && e.inscricoes.length > 0)
-    .map((e) => defExame(e.nivel).de)
+    .filter((e) => e.etapa === 'depois' && e.inscricoes.some((i) => i.situacao !== 'recusou'))
+    .map((e) => exameNaFrase(e.nivel))
   const liberado = fila.resultado_em !== null
   const verFicha = (i: InscricaoFila) => navigate(`/nivelamento/resultado/${i.id}`)
   const linha = (i: InscricaoFila, sub: string, onClick: () => void) => (
@@ -635,7 +743,7 @@ function Resultado({ fila, fazer }: { fila: FilaNivelamento; fazer: Fazer }) {
           <>
             Os alunos passam a ver se foram aprovados e a ficha completa, com o nome de quem avaliou.
             {naoComecaram.length > 0 &&
-              ` Atenção: ainda não ${naoComecaram.length === 1 ? 'começou o exame' : 'começaram os exames'} do ${naoComecaram.join(' e do ')}.`}
+              ` Atenção: ainda não ${naoComecaram.length === 1 ? 'começou' : 'começaram'}: ${naoComecaram.join(', ')}.`}
             {esperando > 0 &&
               ` Ainda ${esperando === 1 ? 'tem 1 pessoa' : `tem ${esperando} pessoas`} na fila, e ela fecha ao liberar.`}
           </>

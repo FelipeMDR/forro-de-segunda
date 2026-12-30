@@ -16,6 +16,9 @@
 --
 -- UM EXAME POR VEZ: o próximo só começa quando a mesa encerra o anterior.
 --
+-- EXAME FINAL (nível 'av'): não tem inscrição. A organização convida
+-- ('convidado'), e a pessoa aceita ('inscrito') ou não ('recusou').
+--
 -- `ficha` é uma CÓPIA dos conceitos do planejamento (migração 052): o
 -- examinador precisa ler, e ele não enxerga o planejamento.
 --
@@ -72,7 +75,9 @@ create table if not exists public.nivelamento_inscricoes (
   user_id uuid not null references public.profiles(id) on delete cascade,
   papel_danca text not null check (papel_danca in ('Condutor(a)', 'Conduzido(a)')),
   situacao text not null default 'inscrito'
-    check (situacao in ('inscrito', 'na_fila', 'chamado', 'avaliado', 'ausente')),
+    check (situacao in ('convidado', 'recusou', 'inscrito', 'na_fila', 'chamado', 'avaliado', 'ausente')),
+  /** Quem da organização convidou para o exame final. */
+  convidado_por uuid references public.profiles(id) on delete set null,
   chegou_em timestamptz,
   chamado_em timestamptz,
   veredito text check (veredito in ('aprovado', 'reprovado', 'conversa')),
@@ -128,6 +133,15 @@ $$;
 create or replace function public.nivelamento_ordem(p_nivel text)
 returns int language sql immutable as $$
   select array_position(array['ini1', 'ini2', 'inter', 'av'], p_nivel)
+$$;
+
+/** O nivelamento é hoje e a pessoa já tirou a foto do dia. */
+create or replace function public.nivelamento_ja_chegou(p_user uuid, p_data date)
+returns boolean language sql stable security definer set search_path = public as $$
+  select p_data = nivelamento_hoje() and exists (
+    select 1 from checkins
+    where user_id = p_user and (criado_em at time zone 'America/Sao_Paulo')::date = p_data
+  )
 $$;
 
 /** Pode operar a fila: a organização e quem foi escolhido para a mesa. */
@@ -225,10 +239,15 @@ returns jsonb language sql stable security definer set search_path = public as $
             and (o.chegou_em, o.id) < (i.chegou_em, i.id)
         ) end,
         'banca', case when i.situacao = 'chamado' then nivelamento_banca(i.id) else '[]'::jsonb end,
-        'veredito', case when n.resultado_em is not null then i.veredito end
+        'veredito', case when n.resultado_em is not null then i.veredito end,
+        'convite', case when p.id is not null then jsonb_build_object(
+          'em', i.criado_em,
+          'por', jsonb_build_object('user_id', p.id, 'nome', p.nome, 'avatar_url', p.avatar_url)
+        ) end
       ) order by nivelamento_ordem(e.nivel)), '[]'::jsonb)
       from nivelamento_inscricoes i
       join nivelamento_exames e on e.id = i.exame_id
+      left join profiles p on p.id = i.convidado_por
       where e.nivelamento_id = n.id and i.user_id = auth.uid()
     )
   ) order by n.data desc), '[]'::jsonb)
@@ -258,6 +277,8 @@ begin
     join nivelamento_exames e on e.nivelamento_id = x.id where e.id = p_exame;
   if n.id is null then
     raise exception 'Esse nivelamento não existe mais';
+  elsif v_nivel = 'av' then
+    raise exception 'O exame final é por convite da organização';
   elsif exists (select 1 from nivelamento_exames where id = p_exame and encerrado_em is not null) then
     raise exception 'Esse exame já acabou. Fale com a mesa.';
   elsif v_hoje < n.inscricoes_de then
@@ -280,17 +301,14 @@ begin
   if (
     select count(*) > 1 or coalesce(bool_or(abs(nivelamento_ordem(e.nivel) - nivelamento_ordem(v_nivel)) > 1), false)
     from nivelamento_inscricoes i join nivelamento_exames e on e.id = i.exame_id
-    where e.nivelamento_id = n.id and i.user_id = v_uid
+    where e.nivelamento_id = n.id and i.user_id = v_uid and e.nivel <> 'av'
   ) then
     raise exception 'Dá para se inscrever em até dois níveis seguidos';
   end if;
 
   insert into nivelamento_inscricoes (exame_id, user_id, papel_danca) values (p_exame, v_uid, p_papel);
   -- Inscrição no próprio dia, com a foto já tirada: entra direto na fila
-  if n.data = v_hoje and exists (
-    select 1 from checkins
-    where user_id = v_uid and (criado_em at time zone 'America/Sao_Paulo')::date = v_hoje
-  ) then
+  if nivelamento_ja_chegou(v_uid, n.data) then
     update nivelamento_inscricoes set situacao = 'na_fila', chegou_em = clock_timestamp()
     where exame_id = p_exame and user_id = v_uid;
   end if;
@@ -301,9 +319,46 @@ create or replace function public.nivelamento_desistir(p_inscricao uuid)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   delete from nivelamento_inscricoes
-  where id = p_inscricao and user_id = auth.uid() and situacao in ('inscrito', 'na_fila');
+  where id = p_inscricao and user_id = auth.uid() and situacao in ('inscrito', 'na_fila')
+    -- Do exame final a pessoa não some: a organização precisa saber que ela não vai
+    and exame_id in (select id from nivelamento_exames where nivel <> 'av');
   if not found then
     raise exception 'Essa inscrição não pode mais ser cancelada pelo app';
+  end if;
+end;
+$$;
+
+/** Resposta ao convite do exame final. Dá para mudar de ideia até ser chamado. */
+create or replace function public.nivelamento_responder(p_inscricao uuid, p_sim boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  n nivelamentos;
+  v_encerrado timestamptz;
+begin
+  select x.* into n from nivelamentos x
+    join nivelamento_exames e on e.nivelamento_id = x.id
+    join nivelamento_inscricoes i on i.exame_id = e.id
+    where i.id = p_inscricao and i.user_id = auth.uid() and e.nivel = 'av';
+  if n.id is null then
+    raise exception 'Esse convite não existe mais';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('nivelamento'), hashtext(n.id::text));
+  select e.encerrado_em into v_encerrado from nivelamento_exames e
+    join nivelamento_inscricoes i on i.exame_id = e.id where i.id = p_inscricao;
+  if n.resultado_em is not null or v_encerrado is not null or n.data < nivelamento_hoje() then
+    raise exception 'O exame final já acabou';
+  end if;
+  if p_sim then
+    update nivelamento_inscricoes set
+      situacao = case when nivelamento_ja_chegou(user_id, n.data) then 'na_fila' else 'inscrito' end,
+      chegou_em = case when nivelamento_ja_chegou(user_id, n.data) then clock_timestamp() end
+    where id = p_inscricao and situacao in ('convidado', 'recusou');
+  else
+    update nivelamento_inscricoes set situacao = 'recusou', chegou_em = null
+    where id = p_inscricao and situacao in ('convidado', 'inscrito', 'na_fila');
+  end if;
+  if not found then
+    raise exception 'Esse convite já foi respondido. Fale com a organização.';
   end if;
 end;
 $$;
@@ -318,7 +373,8 @@ begin
   join nivelamentos n on n.id = e.nivelamento_id
   where e.id = i.exame_id
     and i.user_id = new.user_id
-    and i.situacao = 'inscrito'
+    -- Convidado que não respondeu e apareceu: aceitou
+    and i.situacao in ('inscrito', 'convidado')
     and n.resultado_em is null
     and n.data = (new.criado_em at time zone 'America/Sao_Paulo')::date;
   return new;
@@ -513,7 +569,7 @@ begin
   end if;
   select situacao into v_situacao from nivelamento_inscricoes where id = p_inscricao;
 
-  if p_acao = 'chegou' and v_situacao in ('inscrito', 'ausente') then
+  if p_acao = 'chegou' and v_situacao in ('inscrito', 'convidado', 'recusou', 'ausente') then
     update nivelamento_inscricoes
     set situacao = 'na_fila', chegou_em = clock_timestamp(), chamado_em = null where id = p_inscricao;
   elsif p_acao = 'voltar' and v_situacao = 'chamado' then
@@ -528,28 +584,79 @@ begin
 end;
 $$;
 
-/** Inscreve alguém na mão, fora do prazo ou sem celular. No dia, já entra na fila. */
+/**
+ * Convida para o exame final, onde ninguém se inscreve; com `p_papel` nulo,
+ * cancela o convite. Quem recusou pode ser convidado de novo.
+ */
+create or replace function public.nivelamento_convidar(p_exame uuid, p_user uuid, p_papel text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  e record;
+begin
+  if not is_organizador() then
+    raise exception 'Só a organização convida para o exame final';
+  end if;
+  select x.nivel, x.encerrado_em, n.id as nivelamento_id, n.resultado_em into e
+  from nivelamento_exames x join nivelamentos n on n.id = x.nivelamento_id where x.id = p_exame;
+  if e.nivel is distinct from 'av' then
+    raise exception 'Só o exame final é por convite';
+  elsif e.resultado_em is not null or e.encerrado_em is not null then
+    raise exception 'O exame final já acabou';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('nivelamento'), hashtext(e.nivelamento_id::text));
+  if p_papel is null then
+    delete from nivelamento_inscricoes
+    where exame_id = p_exame and user_id = p_user and situacao not in ('chamado', 'avaliado');
+    if not found then
+      raise exception 'Essa pessoa já foi chamada para o exame';
+    end if;
+    return;
+  end if;
+  insert into nivelamento_inscricoes as i (exame_id, user_id, papel_danca, situacao, convidado_por)
+  values (p_exame, p_user, p_papel, 'convidado', auth.uid())
+  on conflict (exame_id, user_id) do update set
+    papel_danca = excluded.papel_danca, situacao = 'convidado',
+    convidado_por = excluded.convidado_por, criado_em = now()
+  where i.situacao = 'recusou';
+  if not found then
+    raise exception 'Essa pessoa já foi convidada';
+  end if;
+end;
+$$;
+
+/**
+ * Inscreve alguém na mão, fora do prazo ou sem celular. No dia, já entra na
+ * fila. No exame final, só a organização; antes do dia, é um convite.
+ */
 create or replace function public.nivelamento_adicionar(p_exame uuid, p_user uuid, p_papel text)
 returns void language plpgsql security definer set search_path = public as $$
 declare
   n nivelamentos;
   v_no_dia boolean;
+  v_final boolean := exists (select 1 from nivelamento_exames where id = p_exame and nivel = 'av');
 begin
   select x.* into n from nivelamentos x
     join nivelamento_exames e on e.nivelamento_id = x.id where e.id = p_exame;
   if n.id is null or not nivelamento_e_mesa(n.id) then
     raise exception 'Só a mesa do nivelamento inscreve outra pessoa';
+  elsif v_final and not is_organizador() then
+    raise exception 'Só a organização convida para o exame final';
   elsif n.resultado_em is not null then
     raise exception 'O resultado já foi liberado';
   elsif exists (select 1 from nivelamento_exames where id = p_exame and encerrado_em is not null) then
     raise exception 'Esse exame já acabou. Reabra para inscrever mais alguém.';
   end if;
   v_no_dia := n.data = nivelamento_hoje();
-  insert into nivelamento_inscricoes (exame_id, user_id, papel_danca, situacao, chegou_em)
+  if v_final and not v_no_dia then
+    perform nivelamento_convidar(p_exame, p_user, p_papel);
+    return;
+  end if;
+  insert into nivelamento_inscricoes (exame_id, user_id, papel_danca, situacao, chegou_em, convidado_por)
   values (
     p_exame, p_user, p_papel,
     case when v_no_dia then 'na_fila' else 'inscrito' end,
-    case when v_no_dia then clock_timestamp() end
+    case when v_no_dia then clock_timestamp() end,
+    case when v_final then auth.uid() end
   )
   on conflict (exame_id, user_id) do nothing;
   if not found then
@@ -960,6 +1067,7 @@ $$;
 
 revoke all on function
   public.nivelamento_etapas(uuid),
+  public.nivelamento_ja_chegou(uuid, date),
   public.nivelamento_ocupado(uuid, uuid),
   public.nivelamento_banca(uuid),
   public.nivelamento_sortear(uuid, uuid, text),
@@ -971,6 +1079,8 @@ revoke all on function
   public.nivelamentos_ver(),
   public.nivelamento_inscrever(uuid, text),
   public.nivelamento_desistir(uuid),
+  public.nivelamento_responder(uuid, boolean),
+  public.nivelamento_convidar(uuid, uuid, text),
   public.nivelamento_fila(uuid),
   public.nivelamento_chamar(uuid, uuid),
   public.nivelamento_mover(uuid, text),
@@ -993,6 +1103,8 @@ grant execute on function
   public.nivelamentos_ver(),
   public.nivelamento_inscrever(uuid, text),
   public.nivelamento_desistir(uuid),
+  public.nivelamento_responder(uuid, boolean),
+  public.nivelamento_convidar(uuid, uuid, text),
   public.nivelamento_fila(uuid),
   public.nivelamento_chamar(uuid, uuid),
   public.nivelamento_mover(uuid, text),

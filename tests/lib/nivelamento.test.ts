@@ -89,6 +89,17 @@ describe('nivelamento', () => {
     expect(vale(exames('acabou', 'acabou'))).toMatchObject({ tipo: 'acabou' })
     expect(tipo(n([i('inscrito')], exames('acabou', 'agora')), '2027-03-14')).toBe('acabou')
     expect(tipo(n([i('na_fila', 0), i('chamado')]), '2027-03-14')).toBe('vez')
+    // Convite do exame final: pede resposta antes de tudo o que não é a fila
+    const convite = [i('inscrito'), i('convidado', null, 'ini2')]
+    expect(tipo(n(convite), '2027-03-01')).toBe('convite')
+    expect(tipo(n(convite), '2027-03-14')).toBe('convite')
+    expect(tipo(n([i('na_fila', 2), convite[1]]), '2027-03-14')).toBe('fila')
+    expect(tipo(n(convite, exames('agora', 'acabou')), '2027-03-14')).toBe('chegar')
+    expect(tipo(n([i('recusou')]), '2027-03-01')).toBe('nada')
+    // Só com o exame final não há o que abrir; com os outros encerrados, também não
+    const so = (nivel: string, etapa: string) => n([], { exames: [{ id: 'x', nivel, etapa }] })
+    expect([so('av', 'agora'), so('ini1', 'acabou'), so('ini1', 'agora')].map((x) => tipo(x, '2027-03-12')))
+      .toEqual(['nada', 'nada', 'abertas'])
     expect(tipo(n([i('avaliado')]), '2027-03-14')).toBe('avaliado')
     const liberado = { resultado_em: '2027-03-14T21:00:00Z' }
     expect(tipo(n([i('avaliado')], liberado), '2027-03-14')).toBe('resultado')
@@ -128,7 +139,7 @@ describe('nivelamento', () => {
   })
 
   it('dois níveis só se forem vizinhos', () => {
-    expect(podeSomarNivel([], 'av')).toBe(true)
+    expect(podeSomarNivel([], 'inter')).toBe(true)
     expect(podeSomarNivel(['ini2'], 'ini1')).toBe(true)
     expect(podeSomarNivel(['ini1'], 'inter')).toBe(false)
     expect(podeSomarNivel(['ini1', 'ini2'], 'inter')).toBe(false)

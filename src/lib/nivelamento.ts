@@ -1,5 +1,5 @@
 import { doTipo, type DadosPlano, type ItemPlano } from './planejamento'
-import { PAPEIS_DANCA, type Badge, type PapelDanca } from './types'
+import { PAPEIS_DANCA, type Badge, type Notificacao, type PapelDanca } from './types'
 
 /**
  * Dia do nivelamento (migração 053): os tipos que a API devolve e as
@@ -13,7 +13,7 @@ export const EXAMES = [
   { nivel: 'ini1', curto: 'Ini 1', de: 'Iniciante 1', para: 'Iniciante 2' },
   { nivel: 'ini2', curto: 'Ini 2', de: 'Iniciante 2', para: 'Intermediário' },
   { nivel: 'inter', curto: 'Inter', de: 'Intermediário', para: 'Avançado' },
-  { nivel: 'av', curto: 'Avançado', de: 'Avançado', para: 'Exame final' },
+  { nivel: 'av', curto: 'Final', de: 'Avançado', para: 'Exame final' },
 ] as const
 
 export type NivelExame = (typeof EXAMES)[number]['nivel']
@@ -22,6 +22,10 @@ export const defExame = (nivel: NivelExame) => EXAMES.find((e) => e.nivel === ni
 export const ordemExame = (nivel: NivelExame) => EXAMES.findIndex((e) => e.nivel === nivel)
 /** "Iniciante 1 → Iniciante 2" */
 export const nomeExame = (nivel: NivelExame) => `${defExame(nivel).de} → ${defExame(nivel).para}`
+/** O exame final não tem inscrição: a organização convida, e a pessoa responde. */
+export const porConvite = (e: { nivel: NivelExame }) => e.nivel === 'av'
+/** Dentro de uma frase: "Iniciante 2", "exame final". */
+export const exameNaFrase = (nivel: NivelExame) => (porConvite({ nivel }) ? 'exame final' : defExame(nivel).de)
 
 /** Quem avalia cada pessoa. */
 export type TipoBanca = 'um' | 'dupla' | 'todos'
@@ -34,7 +38,8 @@ export const BANCAS: Record<TipoBanca, { rotulo: string; descricao: string }> = 
 export type Nota = 1 | 2 | 3
 export type Notas = Record<string, Nota>
 export type Veredito = 'aprovado' | 'reprovado' | 'conversa'
-export type SituacaoInscricao = 'inscrito' | 'na_fila' | 'chamado' | 'avaliado' | 'ausente'
+/** `convidado` e `recusou` só existem no exame final. */
+export type SituacaoInscricao = 'convidado' | 'recusou' | 'inscrito' | 'na_fila' | 'chamado' | 'avaliado' | 'ausente'
 export type AcaoFila = 'chegou' | 'voltar' | 'ausente'
 
 export interface Conceito {
@@ -103,6 +108,8 @@ export interface MinhaInscricao {
   banca: MembroBanca[]
   /** Só depois de a organização liberar. */
   veredito: Veredito | null
+  /** Quem me chamou para o exame final, e quando. */
+  convite: { em: string; por: PessoaNivelamento } | null
 }
 
 export interface InscricaoFila extends PessoaNivelamento {
@@ -272,6 +279,9 @@ export function sugerir(notas: Notas, corte: Corte | null | undefined): { veredi
 export const inscricoesAbertas = (n: Pick<Nivelamento, 'inscricoes_de' | 'inscricoes_ate'>, hoje: string) =>
   n.inscricoes_de <= hoje && hoje <= n.inscricoes_ate
 
+/** Só com o exame final não há inscrição nenhuma. */
+export const temInscricao = (n: Pick<Nivelamento, 'exames'>) => n.exames.some((e) => !porConvite(e))
+
 /** Até dois níveis, e vizinhos: quem está em dúvida tenta também o de baixo. */
 export function podeSomarNivel(ja: NivelExame[], novo: NivelExame): boolean {
   return ja.length === 0 || (ja.length === 1 && Math.abs(ordemExame(ja[0]) - ordemExame(novo)) === 1)
@@ -280,7 +290,7 @@ export function podeSomarNivel(ja: NivelExame[], novo: NivelExame): boolean {
 /** O que a pessoa precisa saber agora, em uma coisa só. */
 export type SituacaoAluno =
   | {
-      tipo: 'resultado' | 'vez' | 'fila' | 'chegar' | 'inscrito' | 'ausente' | 'acabou' | 'avaliado'
+      tipo: 'resultado' | 'vez' | 'fila' | 'convite' | 'chegar' | 'inscrito' | 'ausente' | 'acabou' | 'avaliado'
       inscricao: MinhaInscricao
     }
   | { tipo: 'abertas' | 'nada' }
@@ -288,7 +298,7 @@ export type SituacaoAluno =
 export function situacaoDoAluno(n: Nivelamento, hoje: string): SituacaoAluno {
   // Inscrito em dois níveis: interessa o que vem antes no dia e ainda não acabou
   const ordem = (i: MinhaInscricao) => n.exames.findIndex((e) => e.id === i.exame_id)
-  const minhas = [...n.inscricoes].sort((a, b) => ordem(a) - ordem(b))
+  const minhas = n.inscricoes.filter((i) => i.situacao !== 'recusou').sort((a, b) => ordem(a) - ordem(b))
   const acabou = (i: MinhaInscricao) => n.exames[ordem(i)]?.etapa === 'acabou'
   const com = (s: SituacaoInscricao) => minhas.find((i) => i.situacao === s)
   if (n.resultado_em) {
@@ -299,6 +309,8 @@ export function situacaoDoAluno(n: Nivelamento, hoje: string): SituacaoAluno {
   if (chamado) return { tipo: 'vez', inscricao: chamado }
   const fila = minhas.find((i) => i.situacao === 'na_fila' && !acabou(i))
   if (fila) return { tipo: 'fila', inscricao: fila }
+  const convidado = minhas.find((i) => conviteEmAberto(n, i, hoje))
+  if (convidado) return { tipo: 'convite', inscricao: convidado }
   const inscrito = minhas.find((i) => i.situacao === 'inscrito' && !acabou(i))
   if (inscrito && hoje <= n.data) return { tipo: hoje === n.data ? 'chegar' : 'inscrito', inscricao: inscrito }
   const ausente = com('ausente')
@@ -307,8 +319,38 @@ export function situacaoDoAluno(n: Nivelamento, hoje: string): SituacaoAluno {
   if (perdeu && hoje === n.data) return { tipo: 'acabou', inscricao: perdeu }
   const avaliado = com('avaliado')
   if (avaliado) return { tipo: 'avaliado', inscricao: avaliado }
-  return { tipo: n.inscricoes.length === 0 && inscricoesAbertas(n, hoje) ? 'abertas' : 'nada' }
+  const daTempo = inscricoesAbertas(n, hoje) && n.exames.some((e) => !porConvite(e) && e.etapa !== 'acabou')
+  return { tipo: minhas.length === 0 && daTempo ? 'abertas' : 'nada' }
 }
+
+const conviteEmAberto = (n: Nivelamento, i: MinhaInscricao, hoje: string) =>
+  i.situacao === 'convidado' && podeResponder(n, i, hoje)
+
+/** Aceitar, recusar ou mudar de ideia, até o exame final acabar. */
+export const podeResponder = (n: Nivelamento, i: MinhaInscricao, hoje: string) =>
+  !n.resultado_em && hoje <= n.data && n.exames.find((e) => e.id === i.exame_id)?.etapa !== 'acabou'
+
+/** Os convites para o exame final no painel de avisos. O recusado sai da lista. */
+export const avisosDeConvite = (lista: Nivelamento[], hoje: string): Notificacao[] =>
+  lista.flatMap((n) =>
+    n.inscricoes.flatMap((i) =>
+      i.convite && i.situacao !== 'recusou'
+        ? [
+            {
+              id: `convite:${i.id}`,
+              tipo: 'convite' as const,
+              criado_em: i.convite.em,
+              autor: { id: i.convite.por.user_id, nome: i.convite.por.nome, avatar_url: i.convite.por.avatar_url },
+              detalhe: n.exames.find((e) => e.id === i.exame_id)?.hora || null,
+              checkin_id: null,
+              inscricao_id: i.id,
+              data: n.data,
+              pendente: conviteEmAberto(n, i, hoje),
+            },
+          ]
+        : [],
+    ),
+  )
 
 const DIAS_DO_RESULTADO = 7
 

@@ -25,7 +25,7 @@ export function useNivelamentos() {
     (n) =>
       n.data === hoje &&
       !n.resultado_em &&
-      n.inscricoes.some((i) => ['inscrito', 'na_fila', 'chamado'].includes(i.situacao)),
+      n.inscricoes.some((i) => ['convidado', 'inscrito', 'na_fila', 'chamado'].includes(i.situacao)),
   )
   useAtualizacaoPeriodica(carregar, esperando ? 15_000 : 300_000)
   return { lista, carregar, hoje }

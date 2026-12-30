@@ -4,13 +4,12 @@ import { Avatar } from '../../components/Avatar'
 import { ErrorState } from '../../components/ErrorState'
 import { FolhaPessoas } from '../../components/FolhaPessoas'
 import { Icone } from '../../components/Icone'
-import { nomesDaBanca } from '../../components/nivelamento'
+import { FolhaFuncao, nomesDaBanca } from '../../components/nivelamento'
 import { Spinner } from '../../components/Spinner'
 import {
   BotaoAcao,
   BotaoSuave,
   Cabecalho,
-  ChipEscolha,
   Confirmar,
   Etiqueta,
   Folha,
@@ -27,13 +26,15 @@ import { useLembrado } from '../../lib/memoriaTelas'
 import {
   defExame,
   duplasDe,
+  exameNaFrase,
   nomeExame,
+  porConvite,
   type AcaoFila,
   type FilaNivelamento,
   type InscricaoFila,
   type SituacaoInscricao,
 } from '../../lib/nivelamento'
-import { PAPEIS_DANCA, type PapelDanca, type PerfilPublico } from '../../lib/types'
+import type { PerfilPublico } from '../../lib/types'
 import { useAtualizacaoPeriodica } from '../../lib/useAtualizacaoPeriodica'
 import { diaCurto } from '../painel/planejamento/pecas'
 
@@ -47,7 +48,7 @@ const ha = (min: number) => (min < 1 ? 'agora' : `há ${min} min`)
  */
 export function MesaPage() {
   const { id = '' } = useParams()
-  const { api } = useAuth()
+  const { api, papel } = useAuth()
   const toast = useToast()
   const [fila, setFila] = useLembrado<FilaNivelamento | null>(`nivelamento:fila:${id}`, null)
   const [erro, setErro] = useState<string | null>(null)
@@ -90,6 +91,14 @@ export function MesaPage() {
   const proximo = fila.exames.find((e) => e.etapa === 'depois')
   const com = (s: SituacaoInscricao) => exame.inscricoes.filter((i) => i.situacao === s)
   const naFila = com('na_fila')
+  const faltaChegar = [...com('inscrito'), ...com('convidado')]
+  const hoje = toISODate(new Date())
+  const final = porConvite(exame)
+  const rotuloAdicionar = !final
+    ? 'Inscrever alguém neste exame'
+    : fila.data === hoje
+      ? 'Colocar alguém no exame final'
+      : 'Convidar para o exame final'
   const chamados = com('chamado')
   /** Quem o sorteio escolhe: as duplas fixas ou, nos outros exames, cada pessoa. */
   const bancas =
@@ -150,7 +159,7 @@ export function MesaPage() {
   /** Quem ficaria para trás se o exame acabasse agora. */
   const faltando = [
     [naFila.length, 'na fila'],
-    [com('inscrito').length, 'que ainda não chegou', 'que ainda não chegaram'],
+    [faltaChegar.length, 'que ainda não chegou', 'que ainda não chegaram'],
   ].flatMap(([n, uma, varias]) =>
     n ? [`${n} ${n === 1 ? 'pessoa' : 'pessoas'} ${n === 1 ? uma : (varias ?? uma)}`] : [],
   )
@@ -212,7 +221,7 @@ export function MesaPage() {
     <Tela>
       <Cabecalho titulo={fila.nome} sobretitulo="Mesa" fallback="/nivelamento" />
       <div className="flex flex-col gap-5 px-4 pt-2">
-        {fila.data !== toISODate(new Date()) && (
+        {fila.data !== hoje && (
           <p className="px-1 text-[15px] font-bold text-or-t">Este nivelamento é {diaCurto(fila.data)}.</p>
         )}
         <Segmentado
@@ -263,7 +272,7 @@ export function MesaPage() {
                 : `${livres} de ${bancas.length} ${bancas.length === 1 ? `${uma} livre` : `${varias} livres`}`}
             </span>
             <BotaoSuave bloco disabled={ocupado || chamados.length > 0} onClick={() => setEncerrando(true)}>
-              {proximo ? `Encerrar e começar o ${defExame(proximo.nivel).de}` : 'Encerrar este exame'}
+              {proximo ? `Encerrar e começar o ${exameNaFrase(proximo.nivel)}` : 'Encerrar este exame'}
             </BotaoSuave>
           </div>
         )}
@@ -287,12 +296,17 @@ export function MesaPage() {
         </section>
 
         {lista('Não apareceu', com('ausente'), (i) => `${i.papel_danca} · toque se voltou`)}
-        {lista('Ainda não chegou', com('inscrito'), (i) => i.papel_danca)}
+        {lista(
+          'Ainda não chegou',
+          faltaChegar,
+          (i) => `${i.papel_danca}${i.situacao === 'convidado' ? ' · não respondeu ao convite' : ''}`,
+        )}
+        {lista('Recusou o convite', com('recusou'), (i) => `${i.papel_danca} · toque se veio`)}
 
-        {!fila.resultado_em && exame.etapa !== 'acabou' && (
+        {!fila.resultado_em && exame.etapa !== 'acabou' && (!final || papel === 'organizador') && (
           <BotaoSuave bloco onClick={() => void abrirPessoas()}>
             <Icone nome="mais" />
-            Inscrever alguém neste exame
+            {rotuloAdicionar}
           </BotaoSuave>
         )}
 
@@ -405,31 +419,25 @@ export function MesaPage() {
 
       <FolhaPessoas
         aberta={pessoas !== null && nova === null}
-        titulo={`Inscrever no ${nomeExame(exame.nivel)}`}
+        titulo={final ? rotuloAdicionar : `Inscrever no ${nomeExame(exame.nivel)}`}
         pessoas={pessoas ?? []}
         excluir={exame.inscricoes.map((i) => i.user_id)}
         onEscolher={setNova}
         onFechar={() => setPessoas(null)}
       />
-      <Folha aberta={nova !== null} onFechar={() => setNova(null)} titulo={nova && `${nova.nome} vai como`}>
-        <div className="flex gap-2 px-5 pb-10 pt-1">
-          {PAPEIS_DANCA.map((p: PapelDanca) => (
-            <ChipEscolha
-              key={p}
-              ativo={nova?.papel_principal === p}
-              className="flex-1"
-              onClick={() => {
-                const quem = nova!
-                setNova(null)
-                setPessoas(null)
-                void fazer(() => api.adicionarNaFila(exame.id, quem.id, p), `${quem.nome} está no exame`)
-              }}
-            >
-              {p}
-            </ChipEscolha>
-          ))}
-        </div>
-      </Folha>
+      <FolhaFuncao
+        pessoa={nova}
+        onFechar={() => setNova(null)}
+        onEscolher={(p) => {
+          const quem = nova!
+          setNova(null)
+          setPessoas(null)
+          void fazer(
+            () => api.adicionarNaFila(exame.id, quem.id, p),
+            final && fila.data !== hoje ? `Convite enviado para ${quem.nome}` : `${quem.nome} está no exame`,
+          )
+        }}
+      />
     </Tela>
   )
 }

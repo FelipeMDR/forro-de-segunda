@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CartazNivelamento } from '../../components/nivelamento'
+import { CartazNivelamento, ResponderConvite, textoDaResposta } from '../../components/nivelamento'
 import { EmptyState } from '../../components/EmptyState'
 import { Spinner } from '../../components/Spinner'
 import {
@@ -22,8 +22,11 @@ import {
   defExame,
   inscricoesAbertas,
   nivelamentoDaVez,
+  podeResponder,
   podeSomarNivel,
+  porConvite,
   situacaoDoAluno,
+  temInscricao,
   type ExameResumo,
   type MinhaInscricao,
   type SituacaoInscricao,
@@ -33,6 +36,8 @@ import { useNivelamentos } from '../../lib/useNivelamentos'
 import { diaCurto, diaMes, periodo } from '../painel/planejamento/pecas'
 
 const SITUACAO: Record<SituacaoInscricao, string> = {
+  convidado: 'Convite',
+  recusou: 'Você não vai',
   inscrito: 'Inscrito(a)',
   na_fila: 'Na fila',
   chamado: 'Sua vez',
@@ -46,6 +51,8 @@ const PASSOS = [
   ['Espere seu nome', 'É um exame por vez, e a chamada é no microfone. O app mostra quantos faltam.'],
   ['Veja o resultado', 'Depois do anúncio ao vivo, a sua ficha aparece aqui e no seu perfil.'],
 ]
+
+const PASSO_CONVITE = ['Responda ao convite', 'Para o exame final não tem inscrição: a organização chama você.']
 
 /** O nivelamento para quem vai ser avaliado: inscrição, fila e resultado. */
 export function InscricaoPage() {
@@ -77,9 +84,12 @@ export function InscricaoPage() {
       </Tela>
     )
 
-  const abertas = !n.resultado_em && inscricoesAbertas(n, hoje)
+  const inscricao = temInscricao(n)
+  const abertas = inscricao && !n.resultado_em && inscricoesAbertas(n, hoje)
   const situacao = situacaoDoAluno(n, hoje)
-  const meus = n.exames.filter((e) => n.inscricoes.some((i) => i.exame_id === e.id)).map((e) => e.nivel)
+  const idFinal = n.exames.find(porConvite)?.id
+  const convidado = n.inscricoes.some((i) => i.exame_id === idFinal)
+  const meus = n.exames.filter((e) => !porConvite(e) && n.inscricoes.some((i) => i.exame_id === e.id)).map((e) => e.nivel)
 
   const fazer = async (acao: () => Promise<void>, feito: string) => {
     setOcupado(true)
@@ -118,11 +128,12 @@ export function InscricaoPage() {
         <div className="flex flex-col gap-0.5 px-1">
           <span className="text-[19px] font-extrabold leading-tight">{n.nome}</span>
           <span className="text-[15px] text-ink2">
-            {diaCurto(n.data)} · inscrições {periodo(n.inscricoes_de, n.inscricoes_ate)}
+            {diaCurto(n.data)}
+            {inscricao && ` · inscrições ${periodo(n.inscricoes_de, n.inscricoes_ate)}`}
           </span>
         </div>
 
-        <CartazNivelamento n={n} situacao={situacao} />
+        <CartazNivelamento n={n} situacao={situacao} onMudou={carregar} />
 
         {(n.examino || n.sou_mesa) && (
           <div className="flex flex-col gap-2.5">
@@ -152,7 +163,9 @@ export function InscricaoPage() {
           {n.exames.map((e) => {
             const def = defExame(e.nivel)
             const minha = n.inscricoes.find((i) => i.exame_id === e.id)
-            const podeMexer = minha && abertas && e.etapa !== 'acabou' && minha.situacao === 'inscrito'
+            const final = porConvite(e)
+            const responde = final && minha && podeResponder(n, minha, hoje)
+            const podeMexer = !final && minha && abertas && e.etapa !== 'acabou' && minha.situacao === 'inscrito'
             return (
               <div key={e.id} className="flex flex-col gap-3 rounded-[20px] border border-linha bg-sf p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -162,16 +175,18 @@ export function InscricaoPage() {
                     </span>
                     <span className="text-[13px] text-ink3">
                       {e.etapa === 'acabou' ? 'Já acabou · ' : hoje === n.data && e.etapa === 'agora' ? 'Acontecendo agora · ' : e.hora && `Às ${e.hora} · `}
-                      para quem está no {def.de}
+                      {final ? 'por convite da organização' : `para quem está no ${def.de}`}
                     </span>
                   </div>
                   {minha && (
                     <Etiqueta cor={minha.situacao === 'chamado' ? 'verde' : 'pessego'} className="shrink-0">
-                      {SITUACAO[minha.situacao]}
+                      {final && minha.situacao === 'inscrito' ? 'Confirmado(a)' : SITUACAO[minha.situacao]}
                     </Etiqueta>
                   )}
                 </div>
-                {minha && <span className="text-[15px] font-bold text-ink2">Você vai como {minha.papel_danca.toLowerCase()}</span>}
+                {minha && minha.situacao !== 'recusou' && (
+                  <span className="text-[15px] font-bold text-ink2">Você vai como {minha.papel_danca.toLowerCase()}</span>
+                )}
                 {podeMexer && (
                   <div className="flex gap-2">
                     <BotaoSuave tamanho="p" className="flex-1" onClick={() => abrirInscricao(e, minha)}>
@@ -182,7 +197,25 @@ export function InscricaoPage() {
                     </BotaoSuave>
                   </div>
                 )}
-                {!minha && abertas && e.etapa !== 'acabou' && podeSomarNivel(meus, e.nivel) && (
+                {/* O cartaz lá em cima já traz os botões, a não ser que esteja falando de outro exame */}
+                {responde && minha.situacao === 'convidado' && situacao.tipo !== 'convite' && (
+                  <ResponderConvite inscricaoId={minha.id} onMudou={carregar} />
+                )}
+                {responde && ['inscrito', 'na_fila'].includes(minha.situacao) && (
+                  <BotaoSuave tamanho="p" perigo onClick={() => setCancelando(minha)}>
+                    Não vou poder ir
+                  </BotaoSuave>
+                )}
+                {responde && minha.situacao === 'recusou' && (
+                  <BotaoSuave
+                    tamanho="p"
+                    disabled={ocupado}
+                    onClick={() => void fazer(() => api.responderConvite(minha.id, true), textoDaResposta(true))}
+                  >
+                    Mudei de ideia, vou participar
+                  </BotaoSuave>
+                )}
+                {!final && !minha && abertas && e.etapa !== 'acabou' && podeSomarNivel(meus, e.nivel) && (
                   <BotaoAcao
                     tamanho="m"
                     cor={meus.length ? 'claro' : 'brasa'}
@@ -201,7 +234,7 @@ export function InscricaoPage() {
               Em dúvida entre dois níveis? Você pode se inscrever em dois seguidos.
             </p>
           )}
-          {!abertas && !n.resultado_em && n.inscricoes.length === 0 && (
+          {inscricao && !abertas && !n.resultado_em && n.inscricoes.length === 0 && (
             <p className="px-1 text-[13px] leading-relaxed text-ink3">
               {hoje < n.inscricoes_de
                 ? `As inscrições abrem em ${diaMes(n.inscricoes_de)}.`
@@ -214,7 +247,7 @@ export function InscricaoPage() {
           <section className="flex flex-col gap-3">
             <RotuloSecao>Como funciona</RotuloSecao>
             <ol className="flex flex-col gap-3.5 rounded-[20px] border border-linha bg-sf p-4">
-              {PASSOS.map(([titulo, texto], i) => (
+              {(convidado ? [PASSO_CONVITE, ...PASSOS.slice(1)] : PASSOS).map(([titulo, texto], i) => (
                 <li key={titulo} className="flex gap-3">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-chip text-sm font-extrabold">
                     {i + 1}
@@ -265,11 +298,20 @@ export function InscricaoPage() {
 
       <Confirmar
         aberto={cancelando !== null}
-        titulo="Cancelar a inscrição?"
-        texto={`Você pode se inscrever de novo até ${diaMes(n.inscricoes_ate)}.`}
-        ok="Cancelar inscrição"
+        {...(cancelando && cancelando.exame_id === idFinal
+          ? {
+              titulo: 'Não vai mais participar?',
+              texto: 'A organização fica sabendo. Dá para mudar de ideia até o exame final acabar.',
+              ok: 'Não vou',
+              onOk: () => void fazer(() => api.responderConvite(cancelando.id, false), textoDaResposta(false)),
+            }
+          : {
+              titulo: 'Cancelar a inscrição?',
+              texto: `Você pode se inscrever de novo até ${diaMes(n.inscricoes_ate)}.`,
+              ok: 'Cancelar inscrição',
+              onOk: () => void fazer(() => api.desistirNivelamento(cancelando!.id), 'Inscrição cancelada'),
+            })}
         ocupado={ocupado}
-        onOk={() => void fazer(() => api.desistirNivelamento(cancelando!.id), 'Inscrição cancelada')}
         onVoltar={() => setCancelando(null)}
       />
     </Tela>

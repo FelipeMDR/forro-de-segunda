@@ -7,7 +7,7 @@ import { useNivelamentos } from '../lib/useNivelamentos'
 /** O nivelamento na tela Hoje: some quando não há inscrição, fila nem resultado novo. */
 export function CartaoNivelamento() {
   const navigate = useNavigate()
-  const { lista, hoje } = useNivelamentos()
+  const { lista, carregar, hoje } = useNivelamentos()
   if (!lista) return null
   const trabalho = lista.find((n) => n.data === hoje && !n.resultado_em && (n.examino || n.sou_mesa))
   return (
@@ -31,7 +31,7 @@ export function CartaoNivelamento() {
         />
       )}
       {cartoesDeHoje(lista, new Date(), hoje).map(({ nivelamento, situacao }) => (
-        <CartazNivelamento key={nivelamento.id} n={nivelamento} situacao={situacao} naTelaHoje />
+        <CartazNivelamento key={nivelamento.id} n={nivelamento} situacao={situacao} onMudou={carregar} naTelaHoje />
       ))}
     </>
   )

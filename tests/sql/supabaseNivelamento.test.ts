@@ -67,9 +67,12 @@ it('o dia inteiro pela SupabaseApi, da criação ao resultado', async () => {
     data: hoje,
     inscricoes_de: hoje,
     inscricoes_ate: hoje,
-    exames: [{ nivel: 'ini1', hora: '', banca: 'dupla', ficha }],
+    exames: [
+      { nivel: 'ini1', hora: '', banca: 'dupla', ficha },
+      { nivel: 'av', hora: '', banca: 'todos', ficha },
+    ],
   })
-  const [exame] = (await api.filaNivelamento(id)).exames
+  const [exame, final] = (await api.filaNivelamento(id)).exames
   await api.definirExaminador(exame.id, IDS.prof, ['Condutor(a)'])
   await api.definirDupla(exame.id, IDS.prof, IDS.a)
   await api.definirDupla(exame.id, IDS.prof, IDS.prof2, 1)
@@ -79,6 +82,16 @@ it('o dia inteiro pela SupabaseApi, da criação ao resultado', async () => {
     { nome: 'Rita', papeis: ['Conduzido(a)'], dupla: 1 },
   ])
   await api.adicionarNaFila(exame.id, IDS.b, 'Condutor(a)')
+
+  await api.convidarExameFinal(final.id, IDS.a, 'Condutor(a)')
+  quem = IDS.a
+  const convite = (await api.listNivelamentos())[0].inscricoes[0]
+  expect(convite).toMatchObject({ situacao: 'convidado', convite: { por: { nome: 'Olga' } } })
+  await api.responderConvite(convite.id, true)
+  await api.responderConvite(convite.id, false)
+  quem = IDS.org
+  expect((await api.filaNivelamento(id)).exames[1].inscricoes).toMatchObject([{ nome: 'Ana', situacao: 'recusou' }])
+  await api.convidarExameFinal(final.id, IDS.a, null)
 
   quem = IDS.a
   await api.inscreverNivelamento(exame.id, 'Condutor(a)')
@@ -95,7 +108,7 @@ it('o dia inteiro pela SupabaseApi, da criação ao resultado', async () => {
 
   await api.moverNaFila(chamada, 'voltar')
   await api.encerrarExame(exame.id, true)
-  expect((await api.listNivelamentos())[0].exames).toMatchObject([{ etapa: 'acabou' }])
+  expect((await api.listNivelamentos())[0].exames).toMatchObject([{ etapa: 'acabou' }, { etapa: 'agora' }])
   await expect(api.chamarNivelamento(exame.id)).rejects.toThrow('já acabou')
   await api.encerrarExame(exame.id, false)
   await api.chamarNivelamento(exame.id, chamada)

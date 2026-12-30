@@ -90,8 +90,9 @@ export function PrivacidadePage() {
             turmas. A compra em si acontece fora do app.
           </p>
           <p>
-            <strong>Nivelamento.</strong> Se você se inscrever, guardamos o
-            exame e a função que escolheu, a ficha preenchida por quem
+            <strong>Nivelamento.</strong> Se você se inscrever, ou for
+            convidado(a) para o exame final, guardamos o exame, a função, a
+            sua resposta ao convite, a ficha preenchida por quem
             avaliou você (nota de cada conceito e observações) e o resultado.
           </p>
           <p>

@@ -70,8 +70,10 @@ As aulas acontecem a semana toda — forró de segunda a segunda! 🎶
   do dia o coloca na fila e o app sorteia a dupla de examinadores quando a
   mesa chama. É um exame por vez: o próximo começa quando a mesa encerra o
   anterior. As duplas são fixas, montadas pela organização. Cada nível tem a
-  sua equipe e a sua ficha, copiada do planejamento. O resultado só aparece depois que a organização libera, e
-  vira um distintivo que abre a ficha para o próprio aluno (migração 053).
+  sua equipe e a sua ficha, copiada do planejamento. O exame final não tem
+  inscrição: a organização convida, e a pessoa responde nos Avisos ou na tela
+  Hoje. O resultado só aparece depois que a organização libera, e vira um
+  distintivo que abre a ficha para o próprio aluno (migração 053).
   Passo a passo em
   [`docs/superpowers/specs/2026-12-30-dia-do-nivelamento-design.md`](docs/superpowers/specs/2026-12-30-dia-do-nivelamento-design.md)
 - **PWA instalável** — ícone na tela inicial, funciona offline (app shell),

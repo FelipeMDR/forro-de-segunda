@@ -71,8 +71,12 @@ describe('dia do nivelamento', () => {
     )
     return Object.fromEntries(rows.map((r) => [r.n, r.quem]))
   }
+  const convidar = (uid: string, papel: string | null, quem: string = IDS.org) =>
+    rpc(quem, 'nivelamento_convidar', [exame.av, uid, papel])
+  /** No exame final não há inscrição: a organização convida. */
   const inscrever = async (uid: string, nivel: string, papel: string) => {
-    await rpc(uid, 'nivelamento_inscrever', [exame[nivel], papel])
+    if (nivel === 'av') await convidar(uid, papel)
+    else await rpc(uid, 'nivelamento_inscrever', [exame[nivel], papel])
     return (
       await db.query<{ id: string }>(`select id from nivelamento_inscricoes where user_id = $1 and exame_id = $2`, [
         uid,
@@ -151,10 +155,10 @@ describe('dia do nivelamento', () => {
     })
 
     it('até dois níveis, e só vizinhos', async () => {
+      await inscrever(IDS.a, 'ini1', COND)
+      await expect(inscrever(IDS.a, 'inter', COND)).rejects.toThrow('dois níveis')
       await inscrever(IDS.a, 'ini2', COND)
-      await expect(inscrever(IDS.a, 'av', COND)).rejects.toThrow('dois níveis')
-      await inscrever(IDS.a, 'inter', COND)
-      await expect(inscrever(IDS.a, 'ini1', COND)).rejects.toThrow('dois níveis')
+      await expect(inscrever(IDS.a, 'inter', COND)).rejects.toThrow('dois níveis')
     })
 
     it('fora do prazo recusa o aluno, mas a mesa inscreve', async () => {
@@ -299,6 +303,83 @@ describe('dia do nivelamento', () => {
       expect(daMesa.exames[1].inscricoes[0]).toMatchObject({ situacao: 'avaliado', veredito: null })
       expect(daOrg.exames[1].inscricoes[0].veredito).toBe('aprovado')
       await expect(rpc(MESA, 'nivelamento_liberar', [niv, true])).rejects.toThrow('Só a organização')
+    })
+  })
+
+  describe('exame final por convite', () => {
+    type Meus = Array<{ inscricoes: Array<{ id: string; situacao: string; convite: { por: { nome: string } } | null }> }>
+    const meus = async (uid: string) => (await rpc<Meus>(uid, 'nivelamentos_ver'))[0].inscricoes
+    const responder = (uid: string, id: string, vai: boolean) => rpc(uid, 'nivelamento_responder', [id, vai])
+
+    it('ninguém se inscreve: só a organização convida, a qualquer momento', async () => {
+      await expect(rpc(IDS.a, 'nivelamento_inscrever', [exame.av, COND])).rejects.toThrow('por convite')
+      await expect(convidar(IDS.a, COND, IDS.a)).rejects.toThrow('Só a organização')
+      await expect(rpc(IDS.org, 'nivelamento_convidar', [exame.ini1, IDS.a, COND])).rejects.toThrow('Só o exame final')
+      // Antes de as inscrições dos outros exames abrirem
+      await db.exec(`update nivelamentos set data = data + 9, inscricoes_de = data + 5, inscricoes_ate = data + 7`)
+      await convidar(IDS.a, COND)
+      await expect(convidar(IDS.a, COND)).rejects.toThrow('já foi convidada')
+      expect(await meus(IDS.a)).toMatchObject([{ situacao: 'convidado', convite: { por: { nome: 'Olga' } } }])
+      expect(await meus(IDS.b)).toEqual([])
+    })
+
+    it('aceita, desiste e muda de ideia; a organização vê a resposta e cancela', async () => {
+      const id = await inscrever(IDS.a, 'av', COND)
+      await expect(responder(IDS.b, id, true)).rejects.toThrow('não existe mais')
+      await responder(IDS.a, id, true)
+      expect(await linha(id)).toMatchObject({ situacao: 'inscrito' })
+      await expect(responder(IDS.a, id, true)).rejects.toThrow('já foi respondido')
+      await expect(rpc(IDS.a, 'nivelamento_desistir', [id])).rejects.toThrow('cancelada')
+      await responder(IDS.a, id, false)
+      expect(await linha(id)).toMatchObject({ situacao: 'recusou' })
+      await foto(IDS.a) // recusou: a foto do dia não põe na fila
+      expect(await linha(id)).toMatchObject({ situacao: 'recusou' })
+      await responder(IDS.a, id, true) // mudou de ideia, e já tinha chegado
+      expect(await linha(id)).toMatchObject({ situacao: 'na_fila' })
+
+      await responder(IDS.a, id, false)
+      await convidar(IDS.a, CONDZ) // de novo, na outra função
+      expect(await meus(IDS.a)).toMatchObject([{ id, situacao: 'convidado', papel_danca: CONDZ }])
+      await convidar(IDS.a, null)
+      expect(await meus(IDS.a)).toEqual([])
+      await expect(responder(IDS.a, id, true)).rejects.toThrow('não existe mais')
+    })
+
+    it('quem não respondeu e apareceu entra na fila; o convite não conta nos dois níveis', async () => {
+      const id = await inscrever(IDS.a, 'av', COND)
+      await inscrever(IDS.a, 'ini1', COND)
+      await inscrever(IDS.a, 'ini2', COND)
+      await foto(IDS.a)
+      expect(await linha(id)).toMatchObject({ situacao: 'na_fila' })
+      // Sem celular: a mesa marca que chegou, mesmo sem resposta
+      const bia = await inscrever(IDS.b, 'av', COND)
+      await rpc(IDS.org, 'nivelamento_mover', [bia, 'chegou'])
+      expect(await linha(bia)).toMatchObject({ situacao: 'na_fila' })
+    })
+
+    it('na mesa, só a organização põe alguém; antes do dia, vira convite', async () => {
+      await db.query(`update nivelamentos set mesa = array[$1::uuid]`, [MESA])
+      const adicionar = (uid: string, quem: string) => rpc(quem, 'nivelamento_adicionar', [exame.av, uid, COND])
+      await expect(adicionar(IDS.a, MESA)).rejects.toThrow('Só a organização')
+      await adicionar(IDS.a, IDS.org)
+      expect(await meus(IDS.a)).toMatchObject([{ situacao: 'na_fila', convite: { por: { nome: 'Olga' } } }])
+      await db.exec(`update nivelamentos set data = data + 3`)
+      await adicionar(IDS.b, IDS.org)
+      expect(await meus(IDS.b)).toMatchObject([{ situacao: 'convidado' }])
+    })
+
+    it('depois de chamado ou encerrado, o convite não muda mais', async () => {
+      await examinador('av', IDS.prof, [CONDZ])
+      const id = await inscrever(IDS.a, 'av', COND)
+      const bia = await inscrever(IDS.b, 'av', COND)
+      await foto(IDS.a)
+      await chamar('av')
+      await expect(responder(IDS.a, id, false)).rejects.toThrow('já foi respondido')
+      await expect(convidar(IDS.a, null)).rejects.toThrow('já foi chamada')
+      await db.exec(`update nivelamento_exames set encerrado_em = now()`)
+      await expect(responder(IDS.b, bia, true)).rejects.toThrow('já acabou')
+      await expect(convidar(IDS.c, COND)).rejects.toThrow('já acabou')
+      await expect(rpc(IDS.a, 'nivelamento_ja_chegou', [IDS.b, '2027-01-01'])).rejects.toThrow('permission denied')
     })
   })
 

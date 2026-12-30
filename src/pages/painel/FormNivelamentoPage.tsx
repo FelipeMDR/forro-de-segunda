@@ -19,6 +19,7 @@ import {
   EXAMES,
   fichaDoPlano,
   nomeExame,
+  porConvite,
   tantosConceitos,
   type NivelExame,
   type TipoBanca,
@@ -224,6 +225,9 @@ export function FormNivelamentoPage() {
                   />
                   {e && (
                     <div className="mb-2 flex flex-col gap-3 pl-3">
+                      {porConvite({ nivel }) && (
+                        <Dica>Sem inscrição: depois de criar, convide quem vai se apresentar na aba Inscritos.</Dica>
+                      )}
                       <Campo rotulo="Quem avalia" dica={BANCAS[e.banca].descricao}>
                         <div className="flex flex-wrap gap-2">
                           {(Object.keys(BANCAS) as TipoBanca[]).map((b) => (

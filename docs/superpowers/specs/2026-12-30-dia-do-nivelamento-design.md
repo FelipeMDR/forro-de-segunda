@@ -20,6 +20,12 @@ ficha enquanto ninguém foi chamado.
 
 1. **Inscrição.** Qualquer pessoa com conta escolhe o nível e a função.
    Até dois níveis seguidos (quem está em dúvida tenta também o de baixo).
+   **O exame final não tem inscrição**: a organização convida cada pessoa, já
+   com a função, quando quiser (não depende do prazo dos outros exames). O
+   convite aparece nos Avisos e na tela Hoje, e a pessoa responde "Vou
+   participar" ou "Não posso"; dá para mudar de ideia até ser chamada. Quem
+   recusa continua na lista da organização, para ela saber e chamar outro.
+   Quem não respondeu e tirou a foto do dia entra na fila: aparecer é aceitar.
 2. **Check-in.** É a mesma foto do feed. Tirou a foto no dia, entrou na
    fila; não há prova de local, porque a chamada é no microfone.
 3. **Chamada.** A mesa toca em "Chamar próximo": o app pega o primeiro da

@@ -1,18 +1,23 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Avatar } from './Avatar'
 import { Icone, type NomeIcone } from './Icone'
-import { BotaoAcao } from './ui'
+import { BotaoAcao, BotaoSuave, ChipEscolha, Folha } from './ui'
+import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
 import { toISODate } from '../lib/dates'
 import {
   defExame,
   FUNCAO_BANCA,
   nomeExame,
+  porConvite,
   type ExameResumo,
   type MembroBanca,
   type Nivelamento,
   type Nota,
   type SituacaoAluno,
 } from '../lib/nivelamento'
+import { PAPEIS_DANCA, type PapelDanca } from '../lib/types'
 import { diaCurto, diaMes } from '../pages/painel/planejamento/pecas'
 
 /** As estrelas de um conceito: 2 de 3 preenchidas. */
@@ -60,6 +65,59 @@ export function ListaBanca({ banca }: { banca: MembroBanca[] }) {
   )
 }
 
+/** Em qual função a pessoa vai ser avaliada: o passo depois de escolher quem. */
+export function FolhaFuncao({
+  pessoa,
+  onEscolher,
+  onFechar,
+}: {
+  pessoa: { nome: string; papel_principal?: PapelDanca | null } | null
+  onEscolher: (p: PapelDanca) => void
+  onFechar: () => void
+}) {
+  return (
+    <Folha aberta={pessoa !== null} onFechar={onFechar} titulo={pessoa && `${pessoa.nome} vai como`}>
+      <div className="flex gap-2 px-5 pb-10 pt-1">
+        {PAPEIS_DANCA.map((p) => (
+          <ChipEscolha key={p} ativo={pessoa?.papel_principal === p} className="flex-1" onClick={() => onEscolher(p)}>
+            {p}
+          </ChipEscolha>
+        ))}
+      </div>
+    </Folha>
+  )
+}
+
+/** Os dois botões do convite para o exame final. */
+export function ResponderConvite({ inscricaoId, onMudou }: { inscricaoId: string; onMudou: () => Promise<void> }) {
+  const { api } = useAuth()
+  const toast = useToast()
+  const [ocupado, setOcupado] = useState(false)
+  const responder = async (vai: boolean) => {
+    setOcupado(true)
+    try {
+      await api.responderConvite(inscricaoId, vai)
+      toast(textoDaResposta(vai))
+    } catch (e) {
+      toast((e as Error).message, 'erro')
+    }
+    await onMudou()
+    setOcupado(false)
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <BotaoAcao cor="preto" sombra={false} bloco disabled={ocupado} onClick={() => void responder(true)}>
+        Vou participar
+      </BotaoAcao>
+      <BotaoSuave bloco disabled={ocupado} onClick={() => void responder(false)}>
+        Não posso
+      </BotaoSuave>
+    </div>
+  )
+}
+export const textoDaResposta = (vai: boolean) =>
+  vai ? 'Presença confirmada no exame final!' : 'A organização vai saber. Mudou de ideia? Aceite na tela do nivelamento.'
+
 interface Cartaz {
   /** Fundo da marca; sem cor = cartão calmo, nada a fazer agora. */
   cor?: string
@@ -88,7 +146,24 @@ function cartazDe(n: Nivelamento, s: SituacaoAluno, meu: ExameResumo | undefined
             : `Tente passar de nível em ${diaCurto(n.data)}. Dá para se inscrever até ${diaMes(n.inscricoes_ate)}.`,
         botao: { rotulo: 'Quero me inscrever', para: '/nivelamento' },
       }
+    case 'convite':
+      return {
+        cor: 'bg-brasa-300',
+        rotulo: 'Convite da organização',
+        titulo: 'Você foi convidado(a) para o exame final',
+        texto: `É ${n.data === hoje ? 'hoje' : `em ${diaCurto(n.data)}`}${
+          meu!.hora ? `, às ${meu!.hora}` : ''
+        }, e você se apresenta como ${s.inscricao.papel_danca.toLowerCase()}. Podemos contar com você?`,
+      }
     case 'inscrito':
+      if (porConvite(meu!))
+        return {
+          rotulo: 'Exame final',
+          titulo: 'Presença confirmada',
+          texto: `Sua apresentação é em ${diaCurto(n.data)}${
+            meu!.hora ? `, às ${meu!.hora}` : ''
+          }. No dia, tire sua foto no app ao chegar para entrar na fila.`,
+        }
       return {
         rotulo: 'Nivelamento',
         titulo: 'Você está inscrito(a)',
@@ -168,10 +243,13 @@ function cartazDe(n: Nivelamento, s: SituacaoAluno, meu: ExameResumo | undefined
 export function CartazNivelamento({
   n,
   situacao,
+  onMudou,
   naTelaHoje = false,
 }: {
   n: Nivelamento
   situacao: SituacaoAluno
+  /** Respondeu ao convite: recarrega. */
+  onMudou: () => Promise<void>
   naTelaHoje?: boolean
 }) {
   const navigate = useNavigate()
@@ -206,6 +284,7 @@ export function CartazNivelamento({
       ) : (
         <div className="flex flex-col gap-1">{corpo}</div>
       )}
+      {situacao.tipo === 'convite' && <ResponderConvite inscricaoId={situacao.inscricao.id} onMudou={onMudou} />}
       {botao && (
         <BotaoAcao cor="preto" sombra={false} bloco onClick={() => navigate(botao.para)}>
           {botao.icone && <Icone nome={botao.icone} />}

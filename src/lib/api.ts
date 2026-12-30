@@ -513,6 +513,10 @@ export interface ForroApi {
   /** Inscreve ou, se já inscrito, troca a função. */
   inscreverNivelamento(exameId: string, papel: PapelDanca): Promise<void>
   desistirNivelamento(inscricaoId: string): Promise<void>
+  /** Aceita ou recusa o convite para o exame final; dá para mudar de ideia. */
+  responderConvite(inscricaoId: string, vai: boolean): Promise<void>
+  /** Organização: chama alguém para o exame final; `papel` nulo cancela o convite. */
+  convidarExameFinal(exameId: string, userId: string, papel: PapelDanca | null): Promise<void>
   /** Minha ficha avaliada (depois de liberada) ou a de quem avaliei. */
   resultadoNivelamento(inscricaoId: string): Promise<ResultadoNivelamento>
   nivelamentosDoPerfil(userId: string): Promise<NivelamentoPerfil[]>
@@ -521,7 +525,7 @@ export interface ForroApi {
   /** Chama o próximo (ou a pessoa indicada) e sorteia a banca. Devolve a inscrição. */
   chamarNivelamento(exameId: string, inscricaoId?: string): Promise<string>
   moverNaFila(inscricaoId: string, acao: AcaoFila): Promise<void>
-  /** Mesa: inscreve alguém na mão. No dia, já entra na fila. */
+  /** Mesa: inscreve alguém na mão. No dia, já entra na fila. No exame final, só a organização. */
   adicionarNaFila(exameId: string, userId: string, papel: PapelDanca): Promise<void>
   /** Examinador: quem avalio e avaliei. */
   minhasFichasNivelamento(id: string): Promise<MinhasFichas>
@@ -581,7 +585,7 @@ export interface ForroApi {
 
   // ---- Notificações ----
   /**
-   * Curtidas, comentários e marcações que apontam para mim.
+   * Curtidas, comentários, marcações e convites que apontam para mim.
    *
    * Sem `opcoes`, devolve o comportamento antigo (um lote generoso, sem
    * cursor) — é o que `contarNaoLidas` precisa, já que "não lidas" é

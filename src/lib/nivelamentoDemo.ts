@@ -4,7 +4,9 @@ import {
   fichaDoPlano,
   inscricoesAbertas,
   ordemExame,
+  podeResponder,
   podeSomarNivel,
+  porConvite,
   semDecisao,
   type AcaoFila,
   type Etapa,
@@ -58,6 +60,8 @@ export interface EstadoNivelamento {
     chegou_em: string | null
     chamado_em: string | null
     veredito: Veredito | null
+    /** Exame final: quem da organização chamou, e quando. */
+    convite?: { em: string; por: string }
   }>
   fichas: Array<{
     inscricao_id: string
@@ -146,7 +150,13 @@ export function semearNivelamento(
   inscrito(ini1, pessoa('Nina Xaxado'), CONDUZIDO, null)
   inscrito(ini2, pessoa('Caio Pandeiro'), CONDUTOR, 18)
   inscrito(ini2, pessoa('Duda Rabeca'), CONDUZIDO, 9)
-  inscrito(av, pessoa('Iara Viola'), CONDUZIDO, 27)
+  const convidar = (inscricao: string, resposta?: 'convidado') =>
+    Object.assign(e.inscricoes.find((x) => x.id === inscricao)!, {
+      convite: { em: new Date(Date.now() - 2 * 86_400_000).toISOString(), por: quem.organizadora },
+      ...(resposta && { situacao: resposta }),
+    })
+  convidar(inscrito(av, pessoa('Iara Viola'), CONDUZIDO, 27))
+  convidar(inscrito(av, quem.aluna, CONDUZIDO, null), 'convidado')
 
   // Um que já passou, com o resultado da aluna de exemplo liberado
   const antigo = evento('Nivelamento anterior', somaDias(hoje, -20), new Date(Date.now() - 20 * 86_400_000).toISOString())
@@ -281,6 +291,7 @@ export class NivelamentoDemo {
                 na_frente: i.situacao === 'na_fila' ? this.filaDe(x.id).indexOf(i) : null,
                 banca: i.situacao === 'chamado' ? this.bancaDe(i.id) : [],
                 veredito: n.resultado_em ? i.veredito : null,
+                convite: i.convite ? { em: i.convite.em, por: this.pessoa(i.convite.por) } : null,
               })),
           ),
         }
@@ -291,6 +302,7 @@ export class NivelamentoDemo {
     const { uid } = this.ctx
     const exame = this.exame(exameId)
     const n = this.evento(exame.nivelamento_id)
+    if (porConvite(exame)) throw new Error('O exame final é por convite da organização')
     if (!inscricoesAbertas(n, this.hoje)) throw new Error('As inscrições não estão abertas')
     if (exame.encerrado) throw new Error('Esse exame já acabou. Fale com a mesa.')
     const minhas = this.examesDe(n.id).flatMap((x) =>
@@ -302,7 +314,7 @@ export class NivelamentoDemo {
       ja.papel_danca = papel
       return
     }
-    if (!podeSomarNivel(minhas.map((m) => m.nivel), exame.nivel))
+    if (!podeSomarNivel(minhas.filter((m) => !porConvite(m)).map((m) => m.nivel), exame.nivel))
       throw new Error('Dá para se inscrever em até dois níveis seguidos')
     this.novaInscricao(exameId, uid, papel, n.data === this.hoje && this.ctx.fezCheckinHoje(uid))
   }
@@ -312,12 +324,42 @@ export class NivelamentoDemo {
       situacao: naFila ? 'na_fila' : 'inscrito',
       chegou_em: naFila ? new Date().toISOString() : null,
       chamado_em: null, veredito: null,
+      ...(porConvite(this.exame(exame_id)) && { convite: { em: new Date().toISOString(), por: this.ctx.uid } }),
     })
   }
 
-  desistir(id: string) {
+  convidar(exameId: string, userId: string, papel: PapelDanca | null) {
+    if (!this.org) throw new Error('Só a organização convida para o exame final')
+    const exame = this.exame(exameId)
+    if (!porConvite(exame)) throw new Error('Só o exame final é por convite')
+    if (exame.encerrado || this.evento(exame.nivelamento_id).resultado_em) throw new Error('O exame final já acabou')
+    const atual = this.e.inscricoes.find((i) => i.exame_id === exameId && i.user_id === userId)
+    if (papel === null) {
+      if (!atual || ['chamado', 'avaliado'].includes(atual.situacao))
+        throw new Error('Essa pessoa já foi chamada para o exame')
+    } else if (atual && atual.situacao !== 'recusou') throw new Error('Essa pessoa já foi convidada')
+    this.e.inscricoes = this.e.inscricoes.filter((i) => i !== atual)
+    if (papel === null) return
+    this.novaInscricao(exameId, userId, papel, false)
+    this.e.inscricoes[this.e.inscricoes.length - 1].situacao = 'convidado'
+  }
+
+  responderConvite(id: string, vai: boolean) {
+    const { uid } = this.ctx
+    const n = this.ver().find((x) => x.inscricoes.some((i) => i.id === id && i.convite))
+    if (!n) throw new Error('Esse convite não existe mais')
+    if (!podeResponder(n, n.inscricoes.find((i) => i.id === id)!, this.hoje)) throw new Error('O exame final já acabou')
     const { i } = this.inscricao(id)
-    if (i.user_id !== this.ctx.uid || !['inscrito', 'na_fila'].includes(i.situacao))
+    if (!(vai ? ['convidado', 'recusou'] : ['convidado', 'inscrito', 'na_fila']).includes(i.situacao))
+      throw new Error('Esse convite já foi respondido. Fale com a organização.')
+    const chegou = vai && n.data === this.hoje && this.ctx.fezCheckinHoje(uid)
+    i.situacao = !vai ? 'recusou' : chegou ? 'na_fila' : 'inscrito'
+    i.chegou_em = chegou ? new Date().toISOString() : null
+  }
+
+  desistir(id: string) {
+    const { i, exame } = this.inscricao(id)
+    if (i.user_id !== this.ctx.uid || porConvite(exame) || !['inscrito', 'na_fila'].includes(i.situacao))
       throw new Error('Essa inscrição não pode mais ser cancelada pelo app')
     this.e.inscricoes = this.e.inscricoes.filter((x) => x !== i)
   }
@@ -325,7 +367,7 @@ export class NivelamentoDemo {
   /** O gatilho da foto do dia. */
   aoFazerCheckin() {
     for (const i of this.e.inscricoes) {
-      if (i.user_id !== this.ctx.uid || i.situacao !== 'inscrito') continue
+      if (i.user_id !== this.ctx.uid || !['inscrito', 'convidado'].includes(i.situacao)) continue
       const { evento } = this.inscricao(i.id)
       if (evento.data !== this.hoje || evento.resultado_em) continue
       i.situacao = 'na_fila'
@@ -423,7 +465,7 @@ export class NivelamentoDemo {
     this.exigeMesa(evento)
     if (this.fichasDe(id).some((f) => f.enviada)) throw new Error('A avaliação dessa pessoa já foi enviada')
     const de: Record<AcaoFila, SituacaoInscricao[]> = {
-      chegou: ['inscrito', 'ausente'], voltar: ['chamado'], ausente: ['na_fila', 'chamado'],
+      chegou: ['inscrito', 'convidado', 'recusou', 'ausente'], voltar: ['chamado'], ausente: ['na_fila', 'chamado'],
     }
     if (!de[acao].includes(i.situacao))
       throw new Error('Essa pessoa já mudou de situação. Confira a fila de novo.')
@@ -437,7 +479,9 @@ export class NivelamentoDemo {
     const exame = this.exame(exameId)
     const n = this.evento(exame.nivelamento_id)
     this.exigeMesa(n)
+    if (porConvite(exame) && !this.org) throw new Error('Só a organização convida para o exame final')
     if (exame.encerrado) throw new Error('Esse exame já acabou. Reabra para inscrever mais alguém.')
+    if (porConvite(exame) && n.data !== this.hoje) return this.convidar(exameId, userId, papel)
     if (this.e.inscricoes.some((i) => i.exame_id === exameId && i.user_id === userId))
       throw new Error('Essa pessoa já está nesse exame')
     this.novaInscricao(exameId, userId, papel, n.data === this.hoje)

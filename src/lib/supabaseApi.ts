@@ -1,13 +1,14 @@
-import type {
-  AcaoFila,
-  FilaNivelamento,
-  MinhasFichas,
-  Nivelamento,
-  NivelamentoInput,
-  NivelamentoPerfil,
-  Notas,
-  ResultadoNivelamento,
-  Veredito,
+import {
+  avisosDeConvite,
+  type AcaoFila,
+  type FilaNivelamento,
+  type MinhasFichas,
+  type Nivelamento,
+  type NivelamentoInput,
+  type NivelamentoPerfil,
+  type Notas,
+  type ResultadoNivelamento,
+  type Veredito,
 } from './nivelamento'
 import type { ItemPlano, ItemPlanoInput, ItemSolto, Planejamento } from './planejamento'
 import { novoId } from './uuid'
@@ -20,6 +21,7 @@ import {
   limitesDaNoite,
   mapaAberturas,
   pontosDePresenca,
+  toISODate,
 } from './dates'
 import { cacaParaCongelar } from './caca'
 import { MAX_DESTAQUES } from './destaques'
@@ -29,7 +31,7 @@ import { extensionFor } from './image'
 import type { Coordenada } from './geo'
 import type { EventoDivulgacao, TipoEventoDivulgacao } from './metricasDivulgacao'
 import type { MusicaTocada } from './retrospectiva'
-import { compactarNotificacoes } from './notificacoes'
+import { paginaDeAvisos } from './notificacoes'
 import { noitesNaoAnuladas } from './presenca'
 import { chaveDoConvite, ehEmail, synthEmail, telefonesIguais } from './phone'
 import { VERSAO_TERMOS } from './termos'
@@ -2104,7 +2106,7 @@ export class SupabaseApi implements ForroApi {
       duplasQ = duplasQ.lt('criado_em', antesDe)
     }
 
-    const [reacoes, comentarios, duplas] = await Promise.all([
+    const [reacoes, comentarios, duplas, nivelamentos] = await Promise.all([
       reacoesQ
         ? reacoesQ
             .order('criado_em', { ascending: false })
@@ -2121,6 +2123,8 @@ export class SupabaseApi implements ForroApi {
         .order('criado_em', { ascending: false })
         .limit(limite)
         .then((r) => (r.data ?? []) as unknown as DuplaNotif[]),
+      // Sem a migração 053 não há convite; o resto do painel continua
+      this.listNivelamentos().catch(() => []),
     ])
 
     const itens: Notificacao[] = [
@@ -2164,15 +2168,14 @@ export class SupabaseApi implements ForroApi {
         data: d.data,
         pendente: !d.confirmada,
       })),
+      ...avisosDeConvite(nivelamentos, toISODate(new Date())),
     ]
     // Cada fonte já veio limitada a `limite`; cortar de novo aqui é o
     // que descarta o excedente do merge e mantém a página no tamanho
     // certo — ver o comentário da função sobre por que isso é seguro.
     // Compacta ANTES de cortar: senão a repetição ocuparia vaga na
     // página e empurraria aviso de verdade para a página seguinte.
-    return compactarNotificacoes(
-      itens.sort((a, b) => b.criado_em.localeCompare(a.criado_em)),
-    ).slice(0, limite)
+    return paginaDeAvisos(itens, { limite, antesDe })
   }
 
   async contarNaoLidas(): Promise<number> {
@@ -2635,6 +2638,14 @@ export class SupabaseApi implements ForroApi {
 
   async desistirNivelamento(inscricaoId: string) {
     await this.nivelamento('nivelamento_desistir', { p_inscricao: inscricaoId })
+  }
+
+  async responderConvite(inscricaoId: string, vai: boolean) {
+    await this.nivelamento('nivelamento_responder', { p_inscricao: inscricaoId, p_sim: vai })
+  }
+
+  async convidarExameFinal(exameId: string, userId: string, papel: PapelDanca | null) {
+    await this.nivelamento('nivelamento_convidar', { p_exame: exameId, p_user: userId, p_papel: papel })
   }
 
   async resultadoNivelamento(inscricaoId: string) {

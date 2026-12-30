@@ -27,11 +27,11 @@ import type { PessoaMatricula } from './matricula'
 import { NOME_PADRAO } from './nome'
 import { ordenarFila } from './filaMusica'
 import { ordenarPassos, REGRAS_PADRAO, somaDias, videoDoYoutube } from './trilha'
-import type { AcaoFila, NivelamentoInput, Notas, Veredito } from './nivelamento'
+import { avisosDeConvite, type AcaoFila, type NivelamentoInput, type Notas, type Veredito } from './nivelamento'
 import { NivelamentoDemo, semearNivelamento, type EstadoNivelamento } from './nivelamentoDemo'
 import type { ItemPlano, ItemPlanoInput, ItemSolto, Planejamento } from './planejamento'
 import { planejamentoDemo } from './planejamentoDemo'
-import { compactarNotificacoes } from './notificacoes'
+import { paginaDeAvisos } from './notificacoes'
 import { noitesNaoAnuladas } from './presenca'
 import type { MusicaTocada } from './retrospectiva'
 import { chaveDoConvite, ehEmail, normalizeTelefone, telefonesIguais } from './phone'
@@ -2015,17 +2015,12 @@ export class DemoApi implements ForroApi {
           data: d.data,
           pendente: !d.confirmada,
         })),
+      ...avisosDeConvite(await this.listNivelamentos(), toISODate(new Date())),
     ]
-    const ordenados = compactarNotificacoes(
-      itens.sort((a, b) => b.criado_em.localeCompare(a.criado_em)),
-    )
     // O demo monta a lista inteira de uma vez (é só filtrar arrays em
     // memória) — a paginação aqui é só recortar o resultado já pronto,
     // sem o malabarismo de fonte-por-fonte que o Supabase precisa.
-    const filtrados = opcoes?.antesDe
-      ? ordenados.filter((n) => n.criado_em < opcoes.antesDe!)
-      : ordenados
-    return opcoes?.limite ? filtrados.slice(0, opcoes.limite) : filtrados
+    return paginaDeAvisos(itens, opcoes)
   }
 
   async contarNaoLidas(): Promise<number> {
@@ -2562,6 +2557,12 @@ export class DemoApi implements ForroApi {
   }
   desistirNivelamento(inscricaoId: string) {
     return this.nivelamento((n) => n.desistir(inscricaoId))
+  }
+  responderConvite(inscricaoId: string, vai: boolean) {
+    return this.nivelamento((n) => n.responderConvite(inscricaoId, vai))
+  }
+  convidarExameFinal(exameId: string, userId: string, papel: PapelDanca | null) {
+    return this.nivelamento((n) => n.convidar(exameId, userId, papel))
   }
   resultadoNivelamento(inscricaoId: string) {
     return this.nivelamento((n) => n.resultado(inscricaoId))

@@ -498,13 +498,13 @@ export interface CheckinComReacoes {
   presencaAnulada: boolean
 }
 
-export type TipoNotificacao = 'reacao' | 'comentario' | 'dupla'
+export type TipoNotificacao = 'reacao' | 'comentario' | 'dupla' | 'convite'
 
 /**
  * Item do painel de notificações.
  *
  * Não existe tabela para isso: a lista é montada das reações,
- * comentários e marcações que apontam para mim. Uma tabela própria
+ * comentários, marcações e convites que apontam para mim. Uma tabela própria
  * cresceria para sempre e precisaria de gatilhos para se manter em dia.
  */
 export interface Notificacao {
@@ -512,7 +512,7 @@ export interface Notificacao {
   tipo: TipoNotificacao
   criado_em: string
   autor: { id: string; nome: string; avatar_url: string | null }
-  /** Reação: o emoji. Comentário: o texto. Dupla: null. */
+  /** Reação: o emoji. Comentário: o texto. Convite: o horário. Dupla: null. */
   detalhe: string | null
   /** Para abrir a foto (reação e comentário). */
   checkin_id: string | null
@@ -522,9 +522,12 @@ export interface Notificacao {
    * nada. Vazio se a foto já foi arquivada pela retenção.
    */
   foto_url?: string | null
-  /** Dupla: a noite, e se ainda falta eu confirmar. */
+  /** Dupla: a noite. Convite: o dia do nivelamento. */
   data?: string
+  /** Dupla ou convite: ainda falta eu responder. */
   pendente?: boolean
+  /** Convite para o exame final: o que responder. */
+  inscricao_id?: string
 }
 
 /**
