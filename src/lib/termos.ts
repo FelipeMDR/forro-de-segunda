@@ -10,4 +10,4 @@
  * é coletado, para quê, com quem é dividido, por quanto tempo fica).
  * Correção de vírgula não conta.
  */
-export const VERSAO_TERMOS = '2026-08-14'
+export const VERSAO_TERMOS = '2026-12-30'

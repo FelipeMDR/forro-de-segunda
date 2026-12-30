@@ -13,8 +13,8 @@ Iniciante 1 → Iniciante 2, Iniciante 2 → Intermediário, Intermediário →
 Avançado e Avançado → Exame final. A ficha é a da turma **atual** da
 pessoa, copiada do planejamento (conceitos, estrelas e cortes) quando o
 nivelamento é criado. É cópia, e não ligação: mudar o planejamento depois
-não mexe numa avaliação já feita. "Atualizar as fichas" copia de novo
-enquanto ninguém foi avaliado.
+não mexe numa avaliação já feita. Salvar o nivelamento de novo recopia a
+ficha enquanto ninguém foi chamado.
 
 ## O dia, passo a passo
 

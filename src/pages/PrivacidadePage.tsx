@@ -90,6 +90,11 @@ export function PrivacidadePage() {
             turmas. A compra em si acontece fora do app.
           </p>
           <p>
+            <strong>Nivelamento.</strong> Se você se inscrever, guardamos o
+            exame e a função que escolheu, a ficha preenchida por quem
+            avaliou você (nota de cada conceito e observações) e o resultado.
+          </p>
+          <p>
             <strong>Localização, só quando o desafio exige.</strong> Alguns
             desafios só contam ponto se a foto for tirada no local. Nesse
             caso o app pede sua posição e{' '}
@@ -125,6 +130,13 @@ export function PrivacidadePage() {
             <strong>Só a organização</strong> vê seu telefone, seu e-mail,
             os relatórios de frequência e o que você fez com os anúncios de
             ingresso.
+          </p>
+          <p>
+            <strong>Sua ficha do nivelamento</strong> é vista por você,
+            depois que o resultado é liberado, por quem avaliou e pela
+            organização. Os outros alunos veem apenas que você participou
+            do exame, nunca se passou. Quem ajuda a chamar a fila vê seu
+            nome e sua função.
           </p>
           <p>
             <strong>Ninguém de fora.</strong> O app inteiro exige conta, e a
