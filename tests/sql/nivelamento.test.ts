@@ -1,0 +1,387 @@
+import type { PGlite } from '@electric-sql/pglite'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { bancoComMigracao, comoUsuario, IDS, pessoa } from './banco'
+
+const SQL = readFileSync(
+  fileURLToPath(new URL('../../supabase/migracoes/053-dia-do-nivelamento.sql', import.meta.url)),
+  'utf8',
+)
+
+const COND = 'Condutor(a)'
+const CONDZ = 'Conduzido(a)'
+const FICHA = {
+  conceitos: [
+    { id: 'c1', grupo: 'Base', nome: 'Um', descricao: '' },
+    { id: 'c2', grupo: 'Base', nome: 'Dois', descricao: '' },
+  ],
+  corte: { reprova: '1', conversa: '', conversa2: '2' },
+  estrelas: [],
+}
+const NOTAS = { c1: 3, c2: 2 }
+/** Examinadores a mais, além de prof e prof2. */
+const PROF3 = '00000000-0000-0000-0000-0000000000d3'
+const MESA = '00000000-0000-0000-0000-0000000000f1'
+
+/** Migração 053: inscrição, fila, sorteio, ficha e quem vê o quê. */
+describe('dia do nivelamento', () => {
+  let db: PGlite
+  let niv: string
+  let exame: Record<string, string>
+
+  /** Roda como a pessoa, com a RLS e os grants valendo. */
+  async function como<T>(uid: string | null, fn: () => Promise<T>): Promise<T> {
+    await comoUsuario(db, uid)
+    await db.exec(`set role ${uid ? 'authenticated' : 'anon'}`)
+    try {
+      return await fn()
+    } finally {
+      await db.exec('reset role')
+      await comoUsuario(db, null)
+    }
+  }
+  const rpc = async <T = unknown>(uid: string | null, chamada: string, args: unknown[] = []): Promise<T> =>
+    como(uid, async () => {
+      const marcas = args.map((_, i) => `$${i + 1}`).join(', ')
+      return (await db.query<{ r: T }>(`select ${chamada}(${marcas}) as r`, args)).rows[0].r
+    })
+  const salvar = (extra: object = {}, exames: object[] = [
+    { nivel: 'ini1', hora: '09h00', banca: 'dupla', ficha: FICHA },
+    { nivel: 'ini2', hora: '13h30', banca: 'um', ficha: FICHA },
+    { nivel: 'inter', hora: '15h00', banca: 'dupla', ficha: FICHA },
+    { nivel: 'av', hora: '16h00', banca: 'todos', ficha: FICHA },
+  ]) =>
+    db.query<{ d: string }>(`select nivelamento_hoje()::text as d`).then(({ rows: [{ d }] }) =>
+      rpc<string>(IDS.org, 'nivelamento_salvar', [
+        JSON.stringify({ nome: 'Março', data: d, inscricoes_de: d, inscricoes_ate: d, exames, ...extra }),
+      ]),
+    )
+  const examinador = (nivel: string, uid: string, papeis: string[]) =>
+    rpc(IDS.org, 'nivelamento_examinador', [exame[nivel], uid, papeis])
+  const inscrever = async (uid: string, nivel: string, papel: string) => {
+    await rpc(uid, 'nivelamento_inscrever', [exame[nivel], papel])
+    return (
+      await db.query<{ id: string }>(`select id from nivelamento_inscricoes where user_id = $1 and exame_id = $2`, [
+        uid,
+        exame[nivel],
+      ])
+    ).rows[0].id
+  }
+  const foto = (uid: string) => db.query(`insert into checkins (user_id) values ($1)`, [uid])
+  const linha = async (id: string) =>
+    (
+      await db.query<{ situacao: string; veredito: string | null }>(
+        `select situacao, veredito from nivelamento_inscricoes where id = $1`,
+        [id],
+      )
+    ).rows[0]
+  const banca = async (id: string) =>
+    (
+      await db.query<{ user_id: string; funcao: string }>(
+        `select user_id, funcao from nivelamento_fichas where inscricao_id = $1 order by funcao`,
+        [id],
+      )
+    ).rows
+  const chamar = (nivel: string, id: string | null = null, uid: string = IDS.org) =>
+    rpc<string>(uid, 'nivelamento_chamar', [exame[nivel], id])
+
+  beforeEach(async () => {
+    db = await bancoComMigracao()
+    await db.exec(SQL)
+    await db.exec(SQL) // pode rodar mais de uma vez
+    await db.exec(`
+      grant usage on schema public, auth to anon, authenticated;
+      grant all on nivelamentos, nivelamento_exames, nivelamento_examinadores,
+        nivelamento_inscricoes, nivelamento_fichas to anon, authenticated;
+    `)
+    await pessoa(db, IDS.org, 'Olga', { organizador: true })
+    for (const [id, nome] of [
+      [IDS.a, 'Ana'], [IDS.b, 'Bia'], [IDS.c, 'Caio'],
+      [IDS.prof, 'Paulo'], [IDS.prof2, 'Rita'], [PROF3, 'Tito'], [MESA, 'Mel'],
+    ])
+      await pessoa(db, id, nome)
+    niv = await salvar()
+    exame = Object.fromEntries(
+      (await db.query<{ id: string; nivel: string }>(`select id, nivel from nivelamento_exames`)).rows.map((e) => [
+        e.nivel,
+        e.id,
+      ]),
+    )
+  }, 60_000)
+
+  describe('inscrição e check-in', () => {
+    it('a foto do dia põe na fila, uma vez só', async () => {
+      const id = await inscrever(IDS.a, 'ini1', COND)
+      expect(await linha(id)).toMatchObject({ situacao: 'inscrito' })
+      await foto(IDS.a)
+      expect(await linha(id)).toMatchObject({ situacao: 'na_fila' })
+      await rpc(IDS.org, 'nivelamento_mover', [id, 'ausente'])
+      await foto(IDS.a) // quem perdeu a vez volta pela mesa, não por outra foto
+      expect(await linha(id)).toMatchObject({ situacao: 'ausente' })
+    })
+
+    it('foto de outro dia não vale, e quem já tirou a de hoje entra direto na fila', async () => {
+      const id = await inscrever(IDS.a, 'ini1', COND)
+      await db.query(`insert into checkins (user_id, criado_em) values ($1, now() - interval '2 days')`, [IDS.a])
+      expect(await linha(id)).toMatchObject({ situacao: 'inscrito' })
+      await foto(IDS.b)
+      expect(await linha(await inscrever(IDS.b, 'ini1', COND))).toMatchObject({ situacao: 'na_fila' })
+    })
+
+    it('até dois níveis, e só vizinhos', async () => {
+      await inscrever(IDS.a, 'ini2', COND)
+      await expect(inscrever(IDS.a, 'av', COND)).rejects.toThrow('dois níveis')
+      await inscrever(IDS.a, 'inter', COND)
+      await expect(inscrever(IDS.a, 'ini1', COND)).rejects.toThrow('dois níveis')
+    })
+
+    it('fora do prazo recusa o aluno, mas a mesa inscreve', async () => {
+      await db.exec(`update nivelamentos set inscricoes_de = data - 5, inscricoes_ate = data - 1`)
+      await expect(inscrever(IDS.a, 'ini1', COND)).rejects.toThrow('já fecharam')
+      await expect(rpc(IDS.b, 'nivelamento_adicionar', [exame.ini1, IDS.a, COND])).rejects.toThrow('Só a mesa')
+      await rpc(IDS.org, 'nivelamento_adicionar', [exame.ini1, IDS.a, COND])
+      const [ver] = await rpc<Array<{ inscricoes: object[] }>>(IDS.a, 'nivelamentos_ver')
+      expect(ver.inscricoes).toMatchObject([{ situacao: 'na_fila', na_frente: 0 }])
+    })
+
+    it('troca de função e desistência só na própria inscrição', async () => {
+      const id = await inscrever(IDS.a, 'ini1', COND)
+      expect(await inscrever(IDS.a, 'ini1', CONDZ)).toBe(id)
+      await expect(rpc(IDS.b, 'nivelamento_desistir', [id])).rejects.toThrow('não pode mais')
+      await rpc(IDS.a, 'nivelamento_desistir', [id])
+      expect(await linha(id)).toBeUndefined()
+    })
+  })
+
+  describe('chamada e sorteio', () => {
+    it('dupla: dança quem faz a função oposta, de fora quem faz a mesma', async () => {
+      await examinador('ini1', IDS.prof, [COND])
+      await examinador('ini1', IDS.prof2, [CONDZ])
+      const id = await inscrever(IDS.a, 'ini1', COND)
+      await foto(IDS.a)
+      expect(await chamar('ini1')).toBe(id)
+      expect(await banca(id)).toEqual([
+        { user_id: IDS.prof2, funcao: 'dancando' },
+        { user_id: IDS.prof, funcao: 'de_fora' },
+      ])
+    })
+
+    it('quem faz os dois papéis não é gasto dançando se só ele serve para ficar de fora', async () => {
+      await examinador('ini1', IDS.prof, [COND, CONDZ])
+      await examinador('ini1', IDS.prof2, [CONDZ])
+      const id = await inscrever(IDS.a, 'ini1', COND)
+      await foto(IDS.a)
+      // Com escolha em separado, isto falharia em metade das vezes
+      for (let i = 0; i < 8; i++) {
+        await chamar('ini1')
+        expect((await banca(id)).map((b) => b.user_id)).toEqual([IDS.prof2, IDS.prof])
+        await rpc(IDS.org, 'nivelamento_mover', [id, 'voltar'])
+      }
+    })
+
+    it('pula quem não pode ser atendido agora e respeita a ordem de chegada', async () => {
+      await examinador('ini2', IDS.prof, [COND])
+      const ana = await inscrever(IDS.a, 'ini2', COND) // precisaria de alguém conduzido
+      const bia = await inscrever(IDS.b, 'ini2', CONDZ)
+      const caio = await inscrever(IDS.c, 'ini2', CONDZ)
+      for (const u of [IDS.a, IDS.b, IDS.c]) await foto(u)
+      expect(await chamar('ini2')).toBe(bia)
+      await expect(chamar('ini2')).rejects.toThrow('Nenhuma banca livre')
+      // Não apareceu: a banca fica livre e a próxima pessoa entra no lugar
+      await rpc(IDS.org, 'nivelamento_mover', [bia, 'ausente'])
+      expect(await banca(bia)).toEqual([])
+      expect(await chamar('ini2')).toBe(caio)
+      expect(await linha(ana)).toMatchObject({ situacao: 'na_fila' })
+      // Voltou: vai para o fim da fila
+      await rpc(IDS.org, 'nivelamento_mover', [bia, 'chegou'])
+      expect(await linha(bia)).toMatchObject({ situacao: 'na_fila' })
+    })
+
+    it('ninguém é sorteado para si, em pausa, nem em duas avaliações ao mesmo tempo', async () => {
+      await examinador('ini1', IDS.prof, [COND, CONDZ])
+      await examinador('ini1', IDS.prof2, [COND, CONDZ])
+      await examinador('ini2', IDS.prof, [COND, CONDZ])
+      await inscrever(IDS.a, 'ini1', COND)
+      await inscrever(IDS.b, 'ini2', COND)
+      await inscrever(IDS.prof2, 'ini2', COND)
+      for (const u of [IDS.a, IDS.b, IDS.prof2]) await foto(u)
+      await rpc(IDS.prof, 'nivelamento_disponivel', [niv, false])
+      await expect(chamar('ini1')).rejects.toThrow('Nenhuma banca livre')
+      await rpc(IDS.prof, 'nivelamento_disponivel', [niv, true])
+      await chamar('ini1')
+      await expect(chamar('ini2')).rejects.toThrow('Nenhuma banca livre')
+    })
+
+    it('exame final: todo mundo livre entra na banca, um dançando', async () => {
+      await examinador('av', IDS.prof, [COND])
+      await examinador('av', IDS.prof2, [CONDZ])
+      await examinador('av', PROF3, [COND])
+      const id = await inscrever(IDS.a, 'av', COND)
+      await foto(IDS.a)
+      await chamar('av')
+      expect(await banca(id)).toHaveLength(3)
+      expect((await banca(id)).filter((b) => b.funcao === 'dancando')).toEqual([
+        { user_id: IDS.prof2, funcao: 'dancando' },
+      ])
+    })
+
+    it('a mesa opera a fila sem ser da organização, e não vê veredito', async () => {
+      await expect(chamar('ini1', null, MESA)).rejects.toThrow('Só a mesa')
+      await db.query(`update nivelamentos set mesa = array[$1::uuid]`, [MESA])
+      await examinador('ini2', IDS.prof, [CONDZ])
+      const id = await inscrever(IDS.a, 'ini2', COND)
+      await foto(IDS.a)
+      await chamar('ini2', null, MESA)
+      await rpc(IDS.prof, 'nivelamento_salvar_ficha', [id, JSON.stringify(NOTAS), '', true])
+      await rpc(IDS.prof, 'nivelamento_decidir', [id, 'aprovado'])
+      type Fila = { exames: Array<{ nivel: string; inscricoes: Array<{ veredito: string | null }> }> }
+      const daMesa = await rpc<Fila>(MESA, 'nivelamento_fila', [niv])
+      const daOrg = await rpc<Fila>(IDS.org, 'nivelamento_fila', [niv])
+      expect(daMesa.exames[1].inscricoes[0]).toMatchObject({ situacao: 'avaliado', veredito: null })
+      expect(daOrg.exames[1].inscricoes[0].veredito).toBe('aprovado')
+      await expect(rpc(MESA, 'nivelamento_liberar', [niv, true])).rejects.toThrow('Só a organização')
+    })
+  })
+
+  describe('ficha e resultado', () => {
+    async function naBanca(nivel: 'ini1' | 'ini2' | 'av') {
+      await examinador(nivel, IDS.prof, [COND])
+      await examinador(nivel, IDS.prof2, [CONDZ])
+      const id = await inscrever(IDS.a, nivel, COND)
+      await foto(IDS.a)
+      await chamar(nivel)
+      return id
+    }
+    const ficha = (uid: string, id: string, notas: object, enviar = false, obs: string | null = null) =>
+      rpc(uid, 'nivelamento_salvar_ficha', [id, JSON.stringify(notas), obs, enviar])
+
+    it('dupla: uma ficha só, em que cada um marca um pedaço', async () => {
+      const id = await naBanca('ini1')
+      await ficha(IDS.prof, id, { c1: 3 })
+      await expect(ficha(IDS.prof, id, {}, true)).rejects.toThrow('Falta dar nota em 1')
+      await ficha(IDS.prof2, id, { c2: 1 }, true, 'boa base')
+      const { rows } = await db.query(`select notas, observacao, enviada_em is not null as ok from nivelamento_fichas`)
+      expect(rows).toEqual([
+        { notas: { c1: 3, c2: 1 }, observacao: 'boa base', ok: true },
+        { notas: { c1: 3, c2: 1 }, observacao: 'boa base', ok: true },
+      ])
+    })
+
+    it('exame final: cada um a sua, às cegas até todos enviarem', async () => {
+      const id = await naBanca('av')
+      type Minhas = { avaliacoes: Array<{ fichas: Array<{ user_id: string; notas: object | null }> }> }
+      const notasDo = async (uid: string, de: string) =>
+        (await rpc<Minhas>(uid, 'nivelamento_minhas_fichas', [niv])).avaliacoes[0].fichas.find((f) => f.user_id === de)!
+          .notas
+      await ficha(IDS.prof, id, { c1: 1, c2: 1 }, true)
+      expect(await notasDo(IDS.prof2, IDS.prof)).toBeNull()
+      await expect(rpc(IDS.prof, 'nivelamento_decidir', [id, 'reprovado'])).rejects.toThrow('falta ficha')
+      await ficha(IDS.prof2, id, NOTAS, true)
+      expect(await notasDo(IDS.prof2, IDS.prof)).toEqual({ c1: 1, c2: 1 })
+      await rpc(IDS.prof, 'nivelamento_decidir', [id, 'reprovado'])
+      expect(await linha(id)).toEqual({ situacao: 'avaliado', veredito: 'reprovado' })
+    })
+
+    it('recusa nota fora da ficha e quem não é da banca', async () => {
+      const id = await naBanca('ini1')
+      await expect(ficha(IDS.prof, id, { c1: 4 })).rejects.toThrow('Nota inválida')
+      await expect(ficha(IDS.prof, id, { outro: 1 })).rejects.toThrow('Nota inválida')
+      await expect(ficha(IDS.b, id, { c1: 1 })).rejects.toThrow('não está mais com você')
+      await expect(rpc(IDS.b, 'nivelamento_decidir', [id, 'aprovado'])).rejects.toThrow('Só quem avaliou')
+      await expect(rpc(IDS.b, 'nivelamento_minhas_fichas', [niv])).rejects.toThrow('não está entre')
+    })
+
+    it('o aluno só vê o resultado depois da liberação; os outros, só a presença', async () => {
+      const id = await naBanca('ini1')
+      type Ver = Array<{ inscricoes: Array<{ veredito: string | null; situacao: string }> }>
+      await ficha(IDS.prof, id, NOTAS, true, 'ótimo ritmo')
+      await rpc(IDS.prof, 'nivelamento_decidir', [id, 'conversa'])
+      await expect(rpc(IDS.org, 'nivelamento_liberar', [niv, true])).rejects.toThrow('falta decidir 1')
+      await rpc(IDS.prof, 'nivelamento_decidir', [id, 'aprovado'])
+
+      expect((await rpc<Ver>(IDS.a, 'nivelamentos_ver'))[0].inscricoes[0]).toMatchObject({
+        situacao: 'avaliado',
+        veredito: null,
+      })
+      await expect(rpc(IDS.a, 'nivelamento_resultado', [id])).rejects.toThrow('ainda não')
+      const presenca = { inscricao_id: id, nivel: 'ini1', com_resultado: false }
+      expect(await rpc(IDS.a, 'nivelamentos_do_perfil', [IDS.a])).toMatchObject([presenca])
+
+      await rpc(IDS.org, 'nivelamento_liberar', [niv, true])
+      expect((await rpc<Ver>(IDS.a, 'nivelamentos_ver'))[0].inscricoes[0].veredito).toBe('aprovado')
+      const r = await rpc<{ ficha: object; fichas: object[] }>(IDS.a, 'nivelamento_resultado', [id])
+      expect(r).toMatchObject({ veredito: 'aprovado', fichas: [{ nome: 'Rita', notas: NOTAS }, { nome: 'Paulo' }] })
+      expect(r.ficha).not.toHaveProperty('corte')
+      expect(await rpc(IDS.a, 'nivelamentos_do_perfil', [IDS.a])).toMatchObject([{ com_resultado: true }])
+
+      expect(await rpc(IDS.b, 'nivelamentos_do_perfil', [IDS.a])).toMatchObject([presenca])
+      await expect(rpc(IDS.b, 'nivelamento_resultado', [id])).rejects.toThrow('ainda não')
+      // Liberado: nada mais muda
+      await expect(ficha(IDS.prof, id, { c1: 1 })).rejects.toThrow('não está mais com você')
+      await expect(rpc(IDS.prof, 'nivelamento_decidir', [id, 'reprovado'])).rejects.toThrow('já foi liberado')
+      await rpc(IDS.org, 'nivelamento_liberar', [niv, false])
+      await expect(rpc(IDS.a, 'nivelamento_resultado', [id])).rejects.toThrow('ainda não')
+    })
+
+    it('quem examina também pode ser aluno, e não vê o próprio resultado antes', async () => {
+      await examinador('ini1', IDS.a, [COND])
+      const id = await naBanca('ini2')
+      await ficha(IDS.prof2, id, NOTAS, true)
+      await rpc(IDS.prof2, 'nivelamento_decidir', [id, 'reprovado'])
+      await expect(rpc(IDS.a, 'nivelamento_resultado', [id])).rejects.toThrow('ainda não')
+      expect(await rpc(IDS.a, 'nivelamento_minhas_fichas', [niv])).toMatchObject({ avaliacoes: [] })
+    })
+
+    it('ninguém lê nem escreve inscrição e ficha direto na tabela', async () => {
+      await naBanca('ini1')
+      for (const uid of [IDS.a, IDS.prof, IDS.org, null])
+        await como(uid, async () => {
+          for (const t of ['nivelamento_inscricoes', 'nivelamento_fichas'])
+            expect((await db.query(`select 1 from ${t}`)).rows).toHaveLength(0)
+          await db.query(`update nivelamento_inscricoes set veredito = 'aprovado'`)
+        })
+      expect((await db.query(`select veredito from nivelamento_inscricoes`)).rows).toEqual([{ veredito: null }])
+      // As critérios do exame também não: só a organização
+      await como(IDS.a, async () => {
+        expect((await db.query(`select 1 from nivelamento_exames`)).rows).toHaveLength(0)
+      })
+      await expect(rpc(null, 'nivelamentos_ver')).rejects.toThrow('permission denied')
+      await expect(rpc(IDS.a, 'nivelamento_sortear', [exame.ini1, IDS.a, COND])).rejects.toThrow('permission denied')
+    })
+  })
+
+  describe('organização', () => {
+    it('só ela cria, e o examinador ganha o cargo', async () => {
+      await expect(rpc(IDS.a, 'nivelamento_salvar', ['{}'])).rejects.toThrow('Só a organização')
+      await expect(rpc(IDS.a, 'nivelamento_examinador', [exame.ini1, IDS.a, [COND]])).rejects.toThrow('Só a organização')
+      await examinador('ini1', IDS.prof, [COND])
+      await examinador('ini1', IDS.prof, [])
+      expect((await db.query(`select cargo from profile_cargos where user_id = $1`, [IDS.prof])).rows).toEqual([
+        { cargo: 'Examinador(a)' },
+      ])
+      expect((await db.query(`select 1 from nivelamento_examinadores`)).rows).toHaveLength(0)
+    })
+
+    it('não tira exame com inscritos nem troca a ficha de quem já foi chamado', async () => {
+      const nova = { ...FICHA, conceitos: [FICHA.conceitos[0]] }
+      const total = async () =>
+        (await db.query<{ n: number }>(`select jsonb_array_length(ficha -> 'conceitos') as n from nivelamento_exames`))
+          .rows
+      const so = (ficha: object | null) => salvar({ id: niv }, [{ nivel: 'ini2', hora: '', banca: 'um', ficha }])
+      await examinador('ini2', IDS.prof, [CONDZ])
+      const id = await inscrever(IDS.a, 'ini1', COND)
+      await expect(so(FICHA)).rejects.toThrow('já tem gente inscrita')
+      await rpc(IDS.a, 'nivelamento_desistir', [id])
+      await so(nova)
+      expect(await total()).toEqual([{ n: 1 }])
+      await so(null) // sem ficha = mantém
+      expect(await total()).toEqual([{ n: 1 }])
+      await inscrever(IDS.a, 'ini2', COND)
+      await foto(IDS.a)
+      await chamar('ini2')
+      await so(FICHA)
+      expect(await total()).toEqual([{ n: 1 }])
+    })
+  })
+})

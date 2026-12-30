@@ -1,0 +1,78 @@
+# Dia do nivelamento — design
+
+## Por quê
+
+No dia do nivelamento a organização inscreve, chama, avalia e anuncia no
+papel. O app passa a cuidar da inscrição, da fila, do sorteio dos
+examinadores, da ficha e do resultado, que cada um confere depois do
+anúncio ao vivo.
+
+## Os quatro exames
+
+Iniciante 1 → Iniciante 2, Iniciante 2 → Intermediário, Intermediário →
+Avançado e Avançado → Exame final. A ficha é a da turma **atual** da
+pessoa, copiada do planejamento (conceitos, estrelas e cortes) quando o
+nivelamento é criado. É cópia, e não ligação: mudar o planejamento depois
+não mexe numa avaliação já feita. "Atualizar as fichas" copia de novo
+enquanto ninguém foi avaliado.
+
+## O dia, passo a passo
+
+1. **Inscrição.** Qualquer pessoa com conta escolhe o nível e a função.
+   Até dois níveis seguidos (quem está em dúvida tenta também o de baixo).
+2. **Check-in.** É a mesma foto do feed. Tirou a foto no dia, entrou na
+   fila; não há prova de local, porque a chamada é no microfone.
+3. **Chamada.** A mesa toca em "Chamar próximo": o app pega o primeiro da
+   fila que pode ser atendido e sorteia a banca entre quem está livre, com
+   preferência para quem avaliou menos. Quem não aparece vira "Não
+   apareceu", os examinadores ficam livres e a mesa chama outra pessoa.
+4. **Avaliação.** De 1 a 3 estrelas por conceito. O app mostra o que a
+   regra de corte sugere, mas quem decide é o examinador: aprovado, não
+   aprovado ou "em conversa" (decide depois).
+5. **Resultado.** A organização anuncia ao vivo e só então toca em
+   "Liberar". Com gente em conversa, o app não libera.
+
+## A banca
+
+| Tipo | Quem avalia | Notas |
+|---|---|---|
+| Só quem dança | 1, na função oposta à do aluno | uma ficha |
+| Dupla (padrão) | 1 dançando na função oposta + 1 de fora na mesma função | uma ficha só, dos dois |
+| Todos (exame final) | todos os livres do nível, um deles dançando | cada um a sua; vale a nota do meio |
+
+Com número par de notas e o meio empatado, vale a menor das duas. É uma
+sugestão na tela; o veredito continua sendo da banca.
+
+## Quem pode o quê
+
+- **Examinador(a)**: cargo novo, ganho ao entrar no grupo de um nível.
+  Só avalia quem foi sorteado para ele. Como o DJ, não conta para o
+  distintivo da diretoria.
+- **Mesa**: pessoas escolhidas para operar a fila naquele nivelamento,
+  sem virar organizadoras. Não veem vereditos.
+- **Aluno**: antes da liberação vê só a própria situação na fila. Depois,
+  as estrelas, as observações e os nomes de quem avaliou.
+- **Todo mundo**: no perfil dos outros aparece "Marcou presença", nunca se
+  a pessoa passou.
+
+Isso é garantido no banco: inscrições e fichas não têm política de
+leitura nenhuma, e tudo passa por funções que filtram por quem pergunta.
+
+## Banco — migração 053
+
+`nivelamentos`, `nivelamento_exames`, `nivelamento_examinadores`,
+`nivelamento_inscricoes`, `nivelamento_fichas` (uma linha por examinador;
+na dupla as duas linhas andam juntas). Um gatilho em `checkins` põe na
+fila.
+
+## Atualização das telas
+
+Consulta periódica só com a tela aberta (mesa e examinador a cada 5 s,
+aluno a cada 15 s). Sem tempo real e sem push: hoje ninguém tem push
+ativo, e a chamada é no microfone.
+
+## Fora do escopo
+
+- Matricular os aprovados: a lista sai em CSV e as turmas seguem pela
+  importação.
+- Trocar um só examinador da dupla: "Voltar para a fila" sorteia outra vez.

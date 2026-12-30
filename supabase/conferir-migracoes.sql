@@ -245,6 +245,11 @@ from (values
     '052 — planejamento do semestre',
     to_regclass('public.planejamentos') is not null
       and to_regclass('public.planejamento_itens') is not null
+  ),
+  (
+    '053 — dia do nivelamento',
+    to_regclass('public.nivelamentos') is not null
+      and to_regprocedure('public.nivelamentos_ver()') is not null
   )
 ) as t(migracao, aplicada)
 order by migracao;
